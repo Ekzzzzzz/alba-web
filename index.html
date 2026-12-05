@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="es-PE">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Las Palmeras de Huaral · Lotes disponibles · Alba Inversiones</title>
+    <meta name="description" content="Mira los lotes libres de Las Palmeras de Huaral en el plano, con su precio al contado y en cuotas, y agenda tu visita guiada del domingo." />
+    <meta name="theme-color" content="#1B474C" />
+    <meta property="og:title" content="Las Palmeras de Huaral · Lotes disponibles" />
+    <meta property="og:description" content="Lotes de 120 m² en Huaral. Elige tu lote en el plano y agenda tu visita." />
+    <meta property="og:type" content="website" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+  </head>
+  <body>
+    <header class="cabecera">
+      <a class="marca" href="#inicio" aria-label="Alba Inversiones, inicio">
+        <img src="/marca/alba-blanco.png" alt="Alba Inversiones" width="110" height="93" />
+      </a>
+      <nav class="menu" aria-label="Secciones">
+        <a href="#mapa">Lotes</a>
+        <a href="#visita">Visita</a>
+        <a href="#ubicacion">Ubicación</a>
+      </nav>
+    </header>
+
+    <main>
+      <section id="inicio" class="portada">
+        <div class="portada-texto">
+          <p class="etiqueta">Huaral · Antigua Panamericana Norte Km 6.5</p>
+          <h1>Las Palmeras de Huaral</h1>
+          <p class="bajada">Lotes de 120 m² para vivir o invertir. Elige tu lote en el plano, mira su precio y agenda tu visita del domingo.</p>
+          <ul class="cifras" id="cifras" aria-live="polite"></ul>
+          <div class="acciones">
+            <a class="boton boton-principal" href="#mapa">Ver lotes disponibles</a>
+            <a class="boton boton-secundario js-whatsapp" data-mensaje="visita" href="#">Agendar visita del domingo</a>
+          </div>
+        </div>
+        <div class="desarrolla">
+          <span>Proyecto de</span>
+          <img src="/marca/urbanikawsay.png" alt="Urbanikawsay" width="180" height="51" />
+        </div>
+      </section>
+
+      <section id="mapa" class="seccion-mapa" aria-label="Mapa de lotes">
+        <div class="barra">
+          <div class="leyenda" id="leyenda"></div>
+          <label class="buscar">
+            <span class="oculto">Buscar lote</span>
+            <input id="buscar" type="search" inputmode="text" placeholder="Buscar: F-3, Mz Z lote 7…" autocomplete="off" />
+          </label>
+          <div class="filtros" id="filtros"></div>
+        </div>
+
+        <div class="lienzo" id="lienzo" tabindex="0" aria-label="Plano de lotes: arrastra para moverte, pellizca o usa los botones para acercar">
+          <div class="capa" id="capa"></div>
+          <div class="zoom" role="group" aria-label="Zoom">
+            <button type="button" id="zoom-mas" aria-label="Acercar">+</button>
+            <button type="button" id="zoom-menos" aria-label="Alejar">−</button>
+            <button type="button" id="zoom-todo" aria-label="Ver todo el plano">⤢</button>
+          </div>
+          <p class="pista" id="pista">Toca un lote verde para ver su precio</p>
+        </div>
+
+        <aside class="panel" id="panel" aria-live="polite" hidden></aside>
+
+        <p class="aviso" id="aviso"></p>
+      </section>
+
+      <section id="visita" class="seccion">
+        <h2>Visita guiada los domingos</h2>
+        <div class="tarjetas">
+          <article class="tarjeta">
+            <h3>🚐 Te recogemos</h3>
+            <p>En cualquier paradero de la Panamericana Norte, desde Megaplaza hasta Fundición. El sábado te confirmamos la hora exacta.</p>
+          </article>
+          <article class="tarjeta">
+            <h3>☕ Desayuno incluido</h3>
+            <p>Llegamos al proyecto entre 10:00 y 10:30 a. m. Vuelves a eso de las 12:00 o a las 3–4 p. m.</p>
+          </article>
+          <article class="tarjeta">
+            <h3>📋 Conoces tu lote</h3>
+            <p>Lo ves en persona, con el plano actualizado y los documentos del proyecto, antes de decidir nada.</p>
+          </article>
+        </div>
+        <p class="nota" id="nota-van"></p>
+        <a class="boton boton-principal js-whatsapp" data-mensaje="visita" href="#">Separar mi cupo en la van</a>
+      </section>
+
+      <section id="ubicacion" class="seccion">
+        <h2>Ubicación</h2>
+        <p>Antigua Panamericana Norte Km 6.5, sector Luchihuasi, Huaral. A unos 20 minutos en auto del Megapuerto de Chancay.</p>
+        <a class="boton boton-secundario js-mapas" href="#" target="_blank" rel="noopener">Abrir en Google Maps</a>
+      </section>
+    </main>
+
+    <footer class="pie">
+      <img src="/marca/alba-blanco.png" alt="Alba Inversiones" width="80" height="68" />
+      <p>Alba Inversiones · asesoría inmobiliaria. Proyecto Las Palmeras de Huaral, desarrollado por Urbanikawsay.</p>
+      <p class="pequeno">Esta página no guarda tus datos: las consultas se hacen por WhatsApp. Los precios son referenciales y están sujetos a disponibilidad.</p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,14 @@
+# Render Blueprint: sitio estático (no se duerme; lo sirve la CDN de Render).
+services:
+  - type: web
+    name: alba-inversiones
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    headers:
+      - path: /datos/*
+        name: Cache-Control
+        value: no-cache
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
