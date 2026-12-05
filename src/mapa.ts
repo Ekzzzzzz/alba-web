@@ -34,6 +34,8 @@ export class Mapa {
   private elegido: string | null = null;
   private es3d = false;
   private girando = false;
+  private cargado = false;
+  private pendiente: string | null = null;
   private listo: Promise<void>;
   private popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "etiqueta-lote" });
 
@@ -99,8 +101,11 @@ export class Mapa {
 
     this.listo = new Promise((ok) => this.mapa.once("load", () => ok()));
     this.listo.then(() => {
+      this.cargado = true;
       this.lugares();
-      this.encuadrar(false);
+      if (this.pendiente) this.irA(this.pendiente);   // llegó con #lote=…: no se pisa con el encuadre inicial
+      else this.encuadrar(false);
+      if (this.elegido) this.mapa.setFeatureState({ source: "lotes", id: this.elegido }, { elegido: true });
     });
 
     // al pasar el mouse: se ilumina y muestra "Mz Z · Lote 7 · 120 m² · S/ 28 000"
@@ -190,26 +195,38 @@ export class Mapa {
   }
 
   irA(id: string): void {
+    if (!this.cargado) {
+      this.pendiente = id;
+      return;
+    }
     const l = this.datos.lotes.find((x) => x.id === id);
     if (!l?.c) return;
     this.girando = false;
-    this.mapa.flyTo({ center: l.c as LngLatLike, zoom: ZOOM_LOTE, pitch: this.es3d ? 60 : 0,
+    // deja libre el espacio del panel: abajo en el celular, a la derecha en la computadora
+    const caja = this.mapa.getContainer();
+    const celular = window.innerWidth < 900;
+    const padding = celular ? { top: 0, left: 0, right: 0, bottom: Math.round(caja.clientHeight * 0.5) }
+                            : { top: 0, left: 0, bottom: 0, right: Math.min(400, Math.round(caja.clientWidth * 0.35)) };
+    this.mapa.flyTo({ center: l.c as LngLatLike, zoom: ZOOM_LOTE, pitch: this.es3d ? 60 : 0, padding,
                       bearing: this.datos.geo.rumbo, duration: 1400, essential: true });
   }
 
   marcar(id: string | null): void {
-    if (this.elegido) this.mapa.setFeatureState({ source: "lotes", id: this.elegido }, { elegido: false });
+    if (this.cargado && this.elegido) this.mapa.setFeatureState({ source: "lotes", id: this.elegido }, { elegido: false });
     this.elegido = id;
-    if (id) this.mapa.setFeatureState({ source: "lotes", id }, { elegido: true });
+    if (this.cargado && id) this.mapa.setFeatureState({ source: "lotes", id }, { elegido: true });
   }
 
   filtrar(cumple: (l: Lote) => boolean): number {
     let n = 0;
+    const estados: [string, boolean][] = [];
     for (const l of this.datos.lotes) {
       const ok = l.estado === "libre" && cumple(l);
       if (ok) n++;
-      this.mapa.setFeatureState({ source: "lotes", id: l.id }, { apagado: l.estado === "libre" && !ok });
+      estados.push([l.id, l.estado === "libre" && !ok]);
     }
+    const aplicar = () => { for (const [id, apagado] of estados) this.mapa.setFeatureState({ source: "lotes", id }, { apagado }); };
+    this.cargado ? aplicar() : void this.listo.then(aplicar);
     return n;
   }
 
