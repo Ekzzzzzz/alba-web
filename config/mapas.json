@@ -1,0 +1,17 @@
+{
+  "satelite": {
+    "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    "maxzoom": 17,
+    "atribucion": "Imágenes © Esri, Maxar, Earthstar Geographics",
+    "nota": "SOLO PARA EL PROTOTIPO LOCAL. Antes de publicar se cambia por un proveedor con licencia comercial (cuenta y clave propias)."
+  },
+  "relieve": {
+    "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+    "maxzoom": 15,
+    "atribucion": "Relieve: Terrain Tiles (Mapzen, AWS Open Data)"
+  },
+  "lugares": [
+    { "nombre": "Puerto de Chancay", "lat": -11.5922407, "lon": -77.2760411, "detalle": "Megapuerto · unos 20 min en auto" },
+    { "nombre": "Plaza de Armas de Huaral", "lat": -11.4954064, "lon": -77.2071757, "detalle": "Centro de Huaral" }
+  ]
+}

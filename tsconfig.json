@@ -11,7 +11,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client"]
+    "types": ["vite/client", "geojson"]
   },
-  "include": ["src", "config"]
+  "include": ["src", "config", "vite.config.ts"]
 }

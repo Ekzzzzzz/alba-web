@@ -1,189 +1,268 @@
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource, LngLatLike, Map as MapaGL } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
+import mapasJson from "../config/mapas.json";
+import { soles } from "./formato";
 import type { Datos, Lote } from "./tipos";
 
-const SVG = "http://www.w3.org/2000/svg";
+interface ConfigMapas {
+  satelite: { url: string; maxzoom: number; atribucion: string };
+  relieve: { url: string; maxzoom: number; atribucion: string };
+  lugares: { nombre: string; lat: number; lon: number; detalle: string }[];
+}
+const config = mapasJson as ConfigMapas;
+maplibregl.setWorkerUrl(urlWorker);
+
+const COLORES = { libre: "#2ba534", separado: "#f7b31d", vendido: "#d94a4a" } as const;
+const ZOOM_LOTE = 18.6;
+
+/** Distancia en km en línea recta (fórmula del haversine) */
+function km(a: [number, number], b: [number, number]): number {
+  const r = (g: number) => (g * Math.PI) / 180;
+  const d = Math.sin(r(b[1] - a[1]) / 2) ** 2 + Math.cos(r(a[1])) * Math.cos(r(b[1])) * Math.sin(r(b[0] - a[0]) / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(d));
+}
 
 /**
- * Plano con los lotes dibujados encima. Se mueve con el dedo o el mouse, se acerca con pellizco,
- * rueda o botones. Las cajas de los lotes están en píxeles de la imagen del plano.
+ * El mapa: satélite, el plano oficial encima (georreferenciado), los lotes como polígonos con su color,
+ * relieve en 3D, recorrido de cámara y lugares cercanos. Mantiene la misma interfaz que el plano 2D.
  */
 export class Mapa {
-  private escala = 1;
-  private x = 0;
-  private y = 0;
-  private minimo = 1;
-  private punteros = new Map<number, { x: number; y: number }>();
-  private distanciaInicial = 0;
-  private escalaInicial = 1;
-  private movido = false;
-  private rects = new Map<string, SVGRectElement>();
+  private mapa: MapaGL;
+  private hover: string | null = null;
+  private elegido: string | null = null;
+  private es3d = false;
+  private girando = false;
+  private listo: Promise<void>;
+  private popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "etiqueta-lote" });
 
-  constructor(
-    private lienzo: HTMLElement,
-    private capa: HTMLElement,
-    private datos: Datos,
-    private alTocar: (lote: Lote) => void,
-  ) {
-    const { ancho, alto, archivo } = datos.imagen;
-    capa.style.width = `${ancho}px`;
-    capa.style.height = `${alto}px`;
+  constructor(contenedor: HTMLElement, private datos: Datos, private alTocar: (lote: Lote) => void) {
+    const geo = datos.geo;
+    this.mapa = new maplibregl.Map({
+      container: contenedor,
+      center: geo.centro as LngLatLike,
+      zoom: 16.4,
+      bearing: geo.rumbo,
+      pitch: 0,
+      maxPitch: 78,
+      attributionControl: { compact: true },
+      style: {
+        version: 8,
+        sources: {
+          satelite: { type: "raster", tiles: [config.satelite.url], tileSize: 256, maxzoom: config.satelite.maxzoom,
+                      attribution: config.satelite.atribucion },
+          relieve: { type: "raster-dem", tiles: [config.relieve.url], tileSize: 256, maxzoom: config.relieve.maxzoom,
+                     encoding: "terrarium", attribution: config.relieve.atribucion },
+          plano: { type: "image", url: `/${datos.imagen.archivo}`,
+                   coordinates: geo.plano as [[number, number], [number, number], [number, number], [number, number]] },
+          lotes: { type: "geojson", promoteId: "id", data: this.geojson() },
+        },
+        layers: [
+          { id: "satelite", type: "raster", source: "satelite" },
+          { id: "plano", type: "raster", source: "plano", paint: { "raster-opacity": 0.9, "raster-fade-duration": 0 } },
+          {
+            id: "lotes-relleno", type: "fill", source: "lotes",
+            paint: {
+              "fill-color": ["match", ["get", "estado"], "libre", COLORES.libre, "separado", COLORES.separado, COLORES.vendido],
+              "fill-opacity": ["case",
+                ["boolean", ["feature-state", "elegido"], false], 0.95,
+                ["boolean", ["feature-state", "hover"], false], 0.85,
+                ["boolean", ["feature-state", "apagado"], false], 0.12,
+                ["==", ["get", "estado"], "libre"], 0.62, 0.5],
+            },
+          },
+          {
+            id: "lotes-3d", type: "fill-extrusion", source: "lotes", layout: { visibility: "none" },
+            paint: {
+              "fill-extrusion-color": ["match", ["get", "estado"], "libre", COLORES.libre, "separado", COLORES.separado, COLORES.vendido],
+              "fill-extrusion-height": ["case",
+                ["boolean", ["feature-state", "elegido"], false], 9,
+                ["boolean", ["feature-state", "hover"], false], 4,
+                ["boolean", ["feature-state", "apagado"], false], 0.2,
+                ["==", ["get", "estado"], "vendido"], 2.6, 1.2],
+              "fill-extrusion-opacity": 0.88,
+            },
+          },
+          {
+            id: "lotes-borde", type: "line", source: "lotes",
+            paint: {
+              "line-color": ["case", ["boolean", ["feature-state", "elegido"], false], "#ffffff", "rgba(18,49,47,0.75)"],
+              "line-width": ["case", ["boolean", ["feature-state", "elegido"], false], 3.5, 0.8],
+            },
+          },
+        ],
+      },
+    });
+    this.mapa.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showZoom: false }), "bottom-right");
+    this.mapa.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
 
-    const img = document.createElement("img");
-    img.src = `/${archivo}`;
-    img.alt = "Plano de Las Palmeras de Huaral";
-    img.width = ancho;
-    img.height = alto;
-    img.draggable = false;
-    capa.append(img);
+    this.listo = new Promise((ok) => this.mapa.once("load", () => ok()));
+    this.listo.then(() => {
+      this.lugares();
+      this.encuadrar(false);
+    });
 
-    const svg = document.createElementNS(SVG, "svg");
-    svg.setAttribute("viewBox", `0 0 ${ancho} ${alto}`);
-    svg.setAttribute("width", String(ancho));
-    svg.setAttribute("height", String(alto));
-    for (const l of datos.lotes) {
-      const r = document.createElementNS(SVG, "rect");
-      const [x, y, w, h] = l.caja;
-      r.setAttribute("x", String(x + 1));
-      r.setAttribute("y", String(y + 1));
-      r.setAttribute("width", String(Math.max(w - 2, 1)));
-      r.setAttribute("height", String(Math.max(h - 2, 1)));
-      r.setAttribute("rx", "3");
-      r.classList.add("lote", l.estado);
-      r.dataset.id = l.id;
-      const t = document.createElementNS(SVG, "title");
-      t.textContent = l.precio ? `Mz ${l.mz} · Lote ${l.lote} · ${l.estado}` : `Mz ${l.mz} · Lote ${l.lote} · ${l.estado}`;
-      r.append(t);
-      svg.append(r);
-      this.rects.set(l.id, r);
+    // al pasar el mouse: se ilumina y muestra "Mz Z · Lote 7 · 120 m² · S/ 28 000"
+    this.mapa.on("mousemove", "lotes-relleno", (e) => {
+      const f = e.features?.[0];
+      const id = f?.properties?.id as string | undefined;
+      if (!id) return;
+      this.mapa.getCanvas().style.cursor = "pointer";
+      if (this.hover !== id) {
+        if (this.hover) this.mapa.setFeatureState({ source: "lotes", id: this.hover }, { hover: false });
+        this.hover = id;
+        this.mapa.setFeatureState({ source: "lotes", id }, { hover: true });
+      }
+      const l = this.datos.lotes.find((x) => x.id === id);
+      if (l) this.popup.setLngLat(e.lngLat).setHTML(this.etiqueta(l)).addTo(this.mapa);
+    });
+    this.mapa.on("mouseleave", "lotes-relleno", () => {
+      this.mapa.getCanvas().style.cursor = "";
+      if (this.hover) this.mapa.setFeatureState({ source: "lotes", id: this.hover }, { hover: false });
+      this.hover = null;
+      this.popup.remove();
+    });
+    this.mapa.on("click", "lotes-relleno", (e) => {
+      const id = e.features?.[0]?.properties?.id as string | undefined;
+      const l = id ? this.datos.lotes.find((x) => x.id === id) : undefined;
+      if (l) this.alTocar(l);
+    });
+    // cualquier gesto del usuario corta el recorrido automático
+    for (const ev of ["mousedown", "touchstart", "wheel"] as const) this.mapa.on(ev, () => (this.girando = false));
+  }
+
+  private geojson(): GeoJSON.FeatureCollection {
+    return {
+      type: "FeatureCollection",
+      features: this.datos.lotes.filter((l) => l.poly).map((l) => ({
+        type: "Feature",
+        properties: { id: l.id, estado: l.estado },
+        geometry: { type: "Polygon", coordinates: [[...(l.poly as [number, number][]), (l.poly as [number, number][])[0]]] },
+      })),
+    };
+  }
+
+  private etiqueta(l: Lote): string {
+    const partes = [`<b>Mz ${l.mz} · Lote ${l.lote}</b>`];
+    if (l.m2) partes.push(`${l.m2} m²`);
+    if (l.estado === "libre" && l.precio) partes.push(soles(l.precio));
+    else if (l.estado !== "libre") partes.push(l.estado === "vendido" ? "Vendido" : "Separado");
+    return partes.join(" · ");
+  }
+
+  private lugares(): void {
+    for (const p of config.lugares) {
+      const d = km(this.datos.geo.centro as [number, number], [p.lon, p.lat]);
+      const el = document.createElement("div");
+      el.className = "lugar";
+      el.innerHTML = `<b>${p.nombre}</b><span>${p.detalle} · ${d.toFixed(0)} km en línea recta</span>`;
+      new maplibregl.Marker({ element: el, anchor: "bottom" }).setLngLat([p.lon, p.lat]).addTo(this.mapa);
     }
-    capa.append(svg);
-
-    svg.addEventListener("click", (e) => {
-      if (this.movido) return;
-      const id = (e.target as Element).getAttribute("data-id");
-      const lote = id ? datos.lotes.find((l) => l.id === id) : undefined;
-      if (lote) this.alTocar(lote);
-    });
-
-    lienzo.addEventListener("pointerdown", (e) => this.bajar(e));
-    lienzo.addEventListener("pointermove", (e) => this.mover(e));
-    lienzo.addEventListener("pointerup", (e) => this.soltar(e));
-    lienzo.addEventListener("pointercancel", (e) => this.soltar(e));
-    lienzo.addEventListener("wheel", (e) => {
-      e.preventDefault();
-      const r = lienzo.getBoundingClientRect();
-      this.zoom(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX - r.left, e.clientY - r.top);
-    }, { passive: false });
-    lienzo.addEventListener("dblclick", (e) => {
-      const r = lienzo.getBoundingClientRect();
-      this.zoom(1.8, e.clientX - r.left, e.clientY - r.top);
-    });
-    window.addEventListener("resize", () => this.encuadrar());
-    this.encuadrar(true);
+    const yo = document.createElement("div");
+    yo.className = "lugar lugar-proyecto";
+    yo.innerHTML = "<b>Las Palmeras de Huaral</b><span>Antigua Panamericana Norte Km 6.5</span>";
+    new maplibregl.Marker({ element: yo, anchor: "bottom" }).setLngLat(this.datos.geo.centro as LngLatLike).addTo(this.mapa);
+    const cerca = () => yo.classList.toggle("oculto-lejos", this.mapa.getZoom() > 14.8);
+    this.mapa.on("zoom", cerca);
+    cerca();
   }
 
-  /**
-   * Todo el plano a la vista. En pantallas verticales (celular) el plano horizontal quedaría como una
-   * franja con lotes diminutos: al cargar, se acerca hasta llenar el alto (el botón ⤢ muestra todo).
-   */
-  encuadrar(llenarAlto = false): void {
-    const { ancho, alto } = this.datos.imagen;
-    const w = this.lienzo.clientWidth;
-    const h = this.lienzo.clientHeight;
-    this.minimo = Math.min(w / ancho, h / alto);
-    this.escala = llenarAlto && w < h ? Math.min(h / alto, this.minimo * 10) : this.minimo;
-    this.x = (w - ancho * this.escala) / 2;
-    this.y = (h - alto * this.escala) / 2;
-    this.aplicar();
+  /** Todo el proyecto a la vista, orientado como el plano oficial */
+  encuadrar(animar = true): void {
+    this.girando = false;
+    // cameraForBounds no considera el giro: el zoom se calcula con las medidas reales del plano en metros
+    const [a, b, , d] = this.datos.geo.plano as [number, number][];
+    const lat = this.datos.geo.centro[1] ?? 0;
+    const m = (p: [number, number], q: [number, number]) => km(p, q) * 1000;
+    const ancho = m(a, b);
+    const alto = m(a, d);
+    const lienzo = this.mapa.getContainer();
+    const mpp = Math.max(ancho / lienzo.clientWidth, alto / lienzo.clientHeight) * 1.08;
+    const zoom = Math.log2((78271.517 * Math.cos((lat * Math.PI) / 180)) / mpp);   // MapLibre usa mosaicos de 512 px
+    const centro: [number, number] = [(a[0] + this.datos.geo.plano[2]![0]!) / 2, (a[1] + this.datos.geo.plano[2]![1]!) / 2];
+    const destino = { center: centro, zoom, bearing: this.datos.geo.rumbo, pitch: this.es3d ? 55 : 0 };
+    animar ? this.mapa.flyTo({ ...destino, duration: 1200 }) : this.mapa.jumpTo(destino);
   }
 
-  /** factor > 1 acerca; (cx, cy) es el punto del lienzo que queda fijo */
-  zoom(factor: number, cx = this.lienzo.clientWidth / 2, cy = this.lienzo.clientHeight / 2): void {
-    const nueva = Math.min(Math.max(this.escala * factor, this.minimo), this.minimo * 10);
-    const f = nueva / this.escala;
-    this.x = cx - (cx - this.x) * f;
-    this.y = cy - (cy - this.y) * f;
-    this.escala = nueva;
-    this.aplicar();
+  zoom(factor: number): void {
+    this.mapa.easeTo({ zoom: this.mapa.getZoom() + Math.log2(factor), duration: 300 });
   }
 
-  /** Centra un lote y lo acerca */
   irA(id: string): void {
-    const lote = this.datos.lotes.find((l) => l.id === id);
-    if (!lote) return;
-    const [x, y, w, h] = lote.caja;
-    const objetivo = Math.min(Math.max((this.lienzo.clientWidth * 0.18) / w, this.minimo), this.minimo * 10);
-    this.escala = objetivo;
-    this.x = this.lienzo.clientWidth / 2 - (x + w / 2) * objetivo;
-    this.y = this.lienzo.clientHeight / 2 - (y + h / 2) * objetivo;
-    this.aplicar();
+    const l = this.datos.lotes.find((x) => x.id === id);
+    if (!l?.c) return;
+    this.girando = false;
+    this.mapa.flyTo({ center: l.c as LngLatLike, zoom: ZOOM_LOTE, pitch: this.es3d ? 60 : 0,
+                      bearing: this.datos.geo.rumbo, duration: 1400, essential: true });
   }
 
   marcar(id: string | null): void {
-    for (const [k, r] of this.rects) r.classList.toggle("elegido", k === id);
+    if (this.elegido) this.mapa.setFeatureState({ source: "lotes", id: this.elegido }, { elegido: false });
+    this.elegido = id;
+    if (id) this.mapa.setFeatureState({ source: "lotes", id }, { elegido: true });
   }
 
-  /** Apaga los lotes libres que no cumplen el filtro */
   filtrar(cumple: (l: Lote) => boolean): number {
     let n = 0;
     for (const l of this.datos.lotes) {
       const ok = l.estado === "libre" && cumple(l);
       if (ok) n++;
-      this.rects.get(l.id)?.classList.toggle("apagado", l.estado === "libre" && !ok);
+      this.mapa.setFeatureState({ source: "lotes", id: l.id }, { apagado: l.estado === "libre" && !ok });
     }
     return n;
   }
 
-  private aplicar(): void {
-    const { ancho, alto } = this.datos.imagen;
-    const w = this.lienzo.clientWidth;
-    const h = this.lienzo.clientHeight;
-    const aw = ancho * this.escala;
-    const ah = alto * this.escala;
-    // no dejar que el plano se vaya fuera de la vista
-    this.x = aw <= w ? (w - aw) / 2 : Math.min(0, Math.max(w - aw, this.x));
-    this.y = ah <= h ? (h - ah) / 2 : Math.min(0, Math.max(h - ah, this.y));
-    this.capa.style.transform = `translate(${this.x}px, ${this.y}px) scale(${this.escala})`;
-    this.lienzo.classList.toggle("acercado", this.escala > this.minimo * 1.05);
-  }
-
-  private bajar(e: PointerEvent): void {
-    this.lienzo.setPointerCapture(e.pointerId);
-    this.punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    this.movido = false;
-    if (this.punteros.size === 2) {
-      const [a, b] = [...this.punteros.values()];
-      this.distanciaInicial = Math.hypot(a.x - b.x, a.y - b.y);
-      this.escalaInicial = this.escala;
+  /** Vista 3D: relieve real (los cerros), cielo, lotes con altura y cámara inclinada */
+  async modo3d(activar: boolean): Promise<void> {
+    await this.listo;
+    this.es3d = activar;
+    if (activar) {
+      this.mapa.setTerrain({ source: "relieve", exaggeration: 1.4 });
+      this.mapa.setSky({ "sky-color": "#a9cbe0", "horizon-color": "#efe7da", "fog-color": "#e9e2d6", "sky-horizon-blend": 0.6,
+                         "horizon-fog-blend": 0.5, "fog-ground-blend": 0.4 });
+      this.mapa.setLayoutProperty("lotes-3d", "visibility", "visible");
+      this.mapa.easeTo({ pitch: 60, duration: 900 });
+    } else {
+      this.mapa.setTerrain(null);
+      this.mapa.setLayoutProperty("lotes-3d", "visibility", "none");
+      this.mapa.easeTo({ pitch: 0, duration: 700 });
     }
   }
 
-  private mover(e: PointerEvent): void {
-    const antes = this.punteros.get(e.pointerId);
-    if (!antes) return;
-    const ahora = { x: e.clientX, y: e.clientY };
-    if (Math.hypot(ahora.x - antes.x, ahora.y - antes.y) > 0) {
-      if (this.punteros.size === 1) {
-        if (Math.abs(ahora.x - antes.x) + Math.abs(ahora.y - antes.y) > 1) this.movido = true;
-        this.x += ahora.x - antes.x;
-        this.y += ahora.y - antes.y;
-        this.punteros.set(e.pointerId, ahora);
-        this.aplicar();
-      } else if (this.punteros.size === 2) {
-        this.punteros.set(e.pointerId, ahora);
-        const [a, b] = [...this.punteros.values()];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        const r = this.lienzo.getBoundingClientRect();
-        const cx = (a.x + b.x) / 2 - r.left;
-        const cy = (a.y + b.y) / 2 - r.top;
-        this.movido = true;
-        this.zoom((this.escalaInicial * d) / this.distanciaInicial / this.escala, cx, cy);
-      }
-    }
+  /** Recorrido de cámara: desde el Megapuerto hasta el proyecto, y una vuelta alrededor (como un dron) */
+  async recorrido(): Promise<void> {
+    await this.listo;
+    if (!this.es3d) await this.modo3d(true);
+    this.girando = true;
+    const centro = this.datos.geo.centro as [number, number];
+    const puerto = config.lugares[0];
+    const paso = (opts: maplibregl.FlyToOptions) =>
+      new Promise<void>((ok) => { this.mapa.once("moveend", () => ok()); this.mapa.flyTo({ ...opts, essential: true }); });
+    if (puerto) await paso({ center: [puerto.lon, puerto.lat], zoom: 12.6, pitch: 55, bearing: 20, duration: 2200 });
+    if (!this.girando) return;
+    await paso({ center: centro, zoom: 15.6, pitch: 65, bearing: this.datos.geo.rumbo - 40, duration: 4200, curve: 1.6 });
+    let rumbo = this.mapa.getBearing();
+    const girar = () => {
+      if (!this.girando) return;
+      rumbo += 0.12;
+      this.mapa.jumpTo({ bearing: rumbo });
+      requestAnimationFrame(girar);
+    };
+    this.mapa.easeTo({ zoom: 16.8, pitch: 62, duration: 2500 });
+    requestAnimationFrame(girar);
   }
 
-  private soltar(e: PointerEvent): void {
-    this.punteros.delete(e.pointerId);
-    // el "click" llega después del pointerup: se deja pasar solo si no hubo arrastre
-    setTimeout(() => (this.movido = false), 0);
+  detenerRecorrido(): void {
+    this.girando = false;
+  }
+
+  /** Muestra u oculta el plano oficial encima del satélite */
+  planoVisible(visible: boolean): void {
+    this.mapa.setPaintProperty("plano", "raster-opacity", visible ? 0.9 : 0);
+  }
+
+  get fuente(): GeoJSONSource | undefined {
+    return this.mapa.getSource("lotes") as GeoJSONSource | undefined;
   }
 }

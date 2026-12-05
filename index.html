@@ -51,12 +51,17 @@
           <div class="filtros" id="filtros"></div>
         </div>
 
-        <div class="lienzo" id="lienzo" tabindex="0" aria-label="Plano de lotes: arrastra para moverte, pellizca o usa los botones para acercar">
-          <div class="capa" id="capa"></div>
+        <div class="marco-mapa">
+          <div class="lienzo" id="lienzo" aria-label="Mapa de lotes sobre el satélite: arrastra para moverte, pellizca para acercar"></div>
+          <div class="controles" role="group" aria-label="Vista del mapa">
+            <button type="button" id="modo-3d" aria-pressed="false">3D</button>
+            <button type="button" id="recorrido">▶ Recorrido</button>
+            <button type="button" id="ver-plano" aria-pressed="true">Plano</button>
+          </div>
           <div class="zoom" role="group" aria-label="Zoom">
             <button type="button" id="zoom-mas" aria-label="Acercar">+</button>
             <button type="button" id="zoom-menos" aria-label="Alejar">−</button>
-            <button type="button" id="zoom-todo" aria-label="Ver todo el plano">⤢</button>
+            <button type="button" id="zoom-todo" aria-label="Ver todo el proyecto">⤢</button>
           </div>
           <p class="pista" id="pista">Toca un lote verde para ver su precio</p>
         </div>

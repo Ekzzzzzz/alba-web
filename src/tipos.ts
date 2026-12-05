@@ -14,12 +14,18 @@ export interface Lote {
   /** Precio al contado de mostrador (el único que se publica) */
   precio?: number;
   plan48?: boolean;
+  /** Polígono del lote: 4 esquinas [lon, lat] */
+  poly?: number[][];
+  /** Centro del lote [lon, lat] */
+  c?: number[];
 }
 
 export interface Datos {
   plano_fecha: string;
   generado: string;
   imagen: { archivo: string; ancho: number; alto: number };
+  /** Plano georreferenciado: esquinas de la imagen [lon, lat], rumbo del "arriba" del plano y centro */
+  geo: { plano: number[][]; rumbo: number; centro: number[] };
   conteo: Record<Estado, number>;
   lotes: Lote[];
 }

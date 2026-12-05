@@ -15,6 +15,7 @@ Reglas del negocio:
 - El plan de 48 cuotas (inicial S/ 3 000, total S/ 31 000) se marca solo en los lotes listados en PLAN_48.
 """
 import argparse
+import math
 import datetime as dt
 import json
 import os
@@ -23,7 +24,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageEnhance
+from PIL import Image, ImageChops
 
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent
@@ -31,7 +32,10 @@ MOSTRADOR_EXTRA = int(os.environ.get("MOSTRADOR_EXTRA", "2000"))
 PLAN_48 = set()            # lotes con inicial de S/ 3 000 y 48 cuotas (los de NOVA se suman cuando se midan)
 ANCHO_RENDER = 5000        # las cajas están medidas sobre el plano renderizado a 5000 px
 MAPA = (0, 440, 4560, 3030)  # zona de lotes dentro del plano (lo demás es leyenda y rótulo)
-ANCHO_WEB = 3200           # ancho de la imagen que baja el navegador
+BORRAR = [(3080, 440, 4560, 820), (4140, 820, 4560, 1660), (0, 440, 960, 830)]
+ANCHO_WEB = 2600           # ancho de la imagen que baja el navegador
+
+GEO = None  # se llena en main() con la georreferencia
 
 ZONAS = {
     "Norte": ["H2", "A2", "G2", "F2"],
@@ -62,6 +66,23 @@ def zona_de(lote):
     return next((z for z, mzs in ZONAS.items() if mz in mzs), "")
 
 
+def georreferencia():
+    """→ función (x, y) del render de 5000 px → (lon, lat), y el rumbo del 'arriba' del plano (grados)."""
+    g = json.loads((AQUI / "geo" / "georef.json").read_text())
+    a, b = g["a"], g["b"]
+    (ax, ay), (alat, alon) = g["ancla_px"], g["ancla_latlon"]
+    m_lat = 111320.0
+    m_lon = 111320.0 * math.cos(math.radians(alat))
+
+    def a_lonlat(x, y):
+        dx, dy = x - ax, -(y - ay)
+        este, norte = a * dx - b * dy, b * dx + a * dy
+        return [round(alon + este / m_lon, 7), round(alat + norte / m_lat, 7)]
+
+    rumbo = math.degrees(math.atan2(-b, a)) % 360   # dirección real del "arriba" del plano
+    return a_lonlat, rumbo
+
+
 def leer_cajas(ruta):
     cajas = {}
     for linea in ruta.read_text().splitlines():
@@ -87,6 +108,10 @@ def armar_lotes(estado, libres, cajas, escala):
             "id": lote, "mz": mz, "lote": num, "estado": publico, "zona": zona_de(lote),
             "caja": [round((x0 - dx) * f, 1), round((y0 - dy) * f, 1), round((x1 - x0) * f, 1), round((y1 - y0) * f, 1)],
         }
+        if GEO:
+            # 1 px de margen hacia adentro, para que los lotes vecinos no se toquen
+            item["poly"] = [GEO(x0 + 1, y0 + 1), GEO(x1 - 1, y0 + 1), GEO(x1 - 1, y1 - 1), GEO(x0 + 1, y1 - 1)]
+            item["c"] = GEO((x0 + x1) / 2, (y0 + y1) / 2)
         if datos:
             item["m2"] = datos.get("m2")
             item["tipo"] = tipo_de(datos.get("ubicacion", ""))
@@ -105,11 +130,22 @@ def imagen_base(pdf, destino):
         subprocess.run(["pdftoppm", "-scale-to-x", str(ANCHO_RENDER), "-scale-to-y", "-1", "-singlefile", "-png",
                         str(pdf), str(base)], check=True)
         img = Image.open(str(base) + ".png").convert("RGB").crop(MAPA)
-    gris = ImageEnhance.Color(img).enhance(0.0)
-    claro = Image.blend(gris, Image.new("RGB", gris.size, "white"), 0.45)
-    f = ANCHO_WEB / claro.width
-    web = claro.resize((ANCHO_WEB, round(claro.height * f)), Image.LANCZOS)
-    web.save(destino, "WEBP", quality=78, method=6)
+    # Sobre el satélite solo se dejan las líneas y los textos: lo claro (fondos, lotes) se vuelve transparente
+    gris = img.convert("L")
+    alfa = gris.point(lambda v: max(0, min(255, int((232 - v) * 2.4))))
+    # los rellenos de color del PDF (estados de NOVA, parques) se dejan apenas insinuados; líneas y textos, firmes
+    r, g, b = img.split()
+    sat = ImageChops.subtract(ImageChops.lighter(ImageChops.lighter(r, g), b), ImageChops.darker(ImageChops.darker(r, g), b))
+    suave = sat.point(lambda v: 64 if v > 55 else 255)   # 25 % de opacidad donde hay color
+    alfa = ImageChops.multiply(alfa, suave)
+    # fuera del mapa: las fotos del pórtico y del óvalo, el recuadro de ubicación y el logo (coordenadas del render)
+    for x0, y0, x1, y1 in BORRAR:
+        alfa.paste(0, (x0 - MAPA[0], y0 - MAPA[1], x1 - MAPA[0], y1 - MAPA[1]))
+    capa = Image.new("RGBA", img.size, (24, 40, 40, 0))
+    capa.putalpha(alfa)
+    f = ANCHO_WEB / capa.width
+    web = capa.resize((ANCHO_WEB, round(capa.height * f)), Image.LANCZOS)
+    web.save(destino, "WEBP", quality=68, alpha_quality=60, method=6)
     return web.width, web.height, f
 
 
@@ -130,10 +166,15 @@ def main():
         ancho, alto = ANCHO_WEB, round((MAPA[3] - MAPA[1]) * f)
     else:
         ancho, alto, f = imagen_base(Path(a.planos) / estado["plano"], salida / "plano.webp")
+    global GEO
+    GEO, rumbo = georreferencia()
     lotes = armar_lotes(estado, libres, cajas, (MAPA[0], MAPA[1], f))
+    x0, y0, x1, y1 = MAPA
+    geo = {"plano": [GEO(x0, y0), GEO(x1, y0), GEO(x1, y1), GEO(x0, y1)], "rumbo": round(rumbo, 1),
+           "centro": GEO(*json.loads((AQUI / "geo" / "georef.json").read_text())["ancla_px"])}
     conteo = {e: sum(1 for l in lotes if l["estado"] == e) for e in ("libre", "separado", "vendido")}
     datos = {"plano_fecha": estado["fecha"], "generado": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
-             "imagen": {"archivo": "plano.webp", "ancho": ancho, "alto": alto}, "conteo": conteo, "lotes": lotes}
+             "imagen": {"archivo": "plano.webp", "ancho": ancho, "alto": alto}, "geo": geo, "conteo": conteo, "lotes": lotes}
     destino = salida / "datos" / "lotes.json"
     try:   # si nada cambió (salvo la hora), no se reescribe: así no hay commits vacíos cada semana
         previo = json.loads(destino.read_text())

@@ -1,7 +1,6 @@
 import "./estilos.css";
 import sitioJson from "../config/sitio.json";
 import { enlaceWhatsapp, fechaCorta, idDeBusqueda, soles } from "./formato";
-import { Mapa } from "./mapa";
 import { htmlPanel } from "./panel";
 import type { Datos, Lote, Sitio } from "./tipos";
 
@@ -50,7 +49,8 @@ async function iniciar(): Promise<void> {
   // --- panel del lote ---
   const panel = $<HTMLElement>("panel");
   let elegido: string | null = null;
-  const mapa = new Mapa($("lienzo"), $("capa"), datos, (l) => abrir(l));
+  const { Mapa } = await import("./mapa");   // MapLibre se carga aparte: la portada aparece sin esperarlo
+  const mapa = new Mapa($("lienzo"), datos, (l) => abrir(l));
   function abrir(l: Lote, centrar = false): void {
     elegido = l.id;
     mapa.marcar(l.id);
@@ -139,6 +139,23 @@ async function iniciar(): Promise<void> {
   $("zoom-mas").addEventListener("click", () => mapa.zoom(1.5));
   $("zoom-menos").addEventListener("click", () => mapa.zoom(1 / 1.5));
   $("zoom-todo").addEventListener("click", () => mapa.encuadrar());
+  const boton3d = $<HTMLButtonElement>("modo-3d");
+  boton3d.addEventListener("click", () => {
+    const on = boton3d.getAttribute("aria-pressed") !== "true";
+    boton3d.setAttribute("aria-pressed", String(on));
+    void mapa.modo3d(on);
+  });
+  $("recorrido").addEventListener("click", () => {
+    boton3d.setAttribute("aria-pressed", "true");
+    $("pista").hidden = true;
+    void mapa.recorrido();
+  });
+  const botonPlano = $<HTMLButtonElement>("ver-plano");
+  botonPlano.addEventListener("click", () => {
+    const on = botonPlano.getAttribute("aria-pressed") !== "true";
+    botonPlano.setAttribute("aria-pressed", String(on));
+    mapa.planoVisible(on);
+  });
 
   // --- enlace directo: #lote=F-3 ---
   const inicial = location.hash.match(/lote=([A-Z0-9]+-\d+)/i)?.[1]?.toUpperCase();

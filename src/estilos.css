@@ -87,30 +87,34 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 0.5rem; }
 .precio input { width: 100%; accent-color: var(--verde); }
 .resultado { margin: 0; font-size: 0.85rem; color: var(--petroleo); font-weight: 600; min-height: 1em; }
 
+.marco-mapa { position: relative; }
 .lienzo {
-  position: relative; height: min(62vh, 620px); overflow: hidden; border-radius: var(--radio);
-  background: #eef1ee; border: 1px solid var(--borde); touch-action: none; cursor: grab; user-select: none;
+  position: relative; height: min(70vh, 640px); overflow: hidden; border-radius: var(--radio);
+  background: #d9d2c4; border: 1px solid var(--borde);
 }
-.lienzo:active { cursor: grabbing; }
-.capa { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.capa img, .capa svg { position: absolute; left: 0; top: 0; display: block; }
-.lote { stroke-width: 2; cursor: pointer; transition: fill-opacity 0.15s; }
-.lote.libre { fill: var(--verde); fill-opacity: 0.55; stroke: #1d7d25; }
-.lote.libre:hover { fill-opacity: 0.85; }
-.lote.separado { fill: var(--ambar); fill-opacity: 0.6; stroke: #b07a07; }
-.lote.vendido { fill: var(--rojo); fill-opacity: 0.45; stroke: #a33232; }
-.lote.apagado { fill-opacity: 0.12; stroke-opacity: 0.3; }
-.lote.elegido { stroke: var(--petroleo-oscuro); stroke-width: 6; fill-opacity: 0.95; }
-.zoom { position: absolute; right: 0.6rem; top: 0.6rem; display: grid; gap: 0.35rem; }
-.zoom button {
-  width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--borde); background: #fff;
-  font-size: 1.25rem; cursor: pointer; box-shadow: var(--sombra);
+.controles { position: absolute; left: 0.6rem; top: 0.6rem; display: flex; gap: 0.35rem; z-index: 2; }
+.controles button, .zoom button {
+  min-width: 42px; height: 42px; padding: 0 0.8rem; border-radius: 12px; border: 1px solid var(--borde);
+  background: rgba(255, 255, 255, 0.95); font: inherit; font-weight: 700; cursor: pointer; box-shadow: var(--sombra);
 }
+.controles button[aria-pressed="true"] { background: var(--petroleo); color: #fff; border-color: var(--petroleo); }
+.zoom { position: absolute; right: 0.6rem; top: 0.6rem; display: grid; gap: 0.35rem; z-index: 2; }
+.zoom button { padding: 0; font-size: 1.25rem; }
 .pista {
-  position: absolute; left: 50%; bottom: 0.75rem; transform: translateX(-50%); margin: 0;
+  position: absolute; left: 50%; bottom: 2.4rem; transform: translateX(-50%); margin: 0; z-index: 2;
   background: rgba(18, 49, 47, 0.85); color: #fff; font-size: 0.85rem; padding: 0.35rem 0.8rem; border-radius: 999px;
   pointer-events: none; white-space: nowrap;
 }
+.etiqueta-lote .maplibregl-popup-content {
+  padding: 0.35rem 0.6rem; border-radius: 10px; font-size: 0.85rem; box-shadow: var(--sombra); color: var(--texto);
+}
+.lugar {
+  background: rgba(18, 49, 47, 0.92); color: #fff; border-radius: 10px; padding: 0.3rem 0.55rem; font-size: 0.75rem;
+  display: grid; max-width: 190px; box-shadow: var(--sombra); pointer-events: none;
+}
+.lugar span { opacity: 0.85; }
+.lugar-proyecto { background: var(--verde); }
+.oculto-lejos { display: none; }
 .aviso { font-size: 0.8rem; color: var(--suave); margin: 0.6rem 0 0; }
 
 /* --- panel del lote: hoja abajo en el celular, lateral en la computadora --- */
