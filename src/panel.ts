@@ -39,12 +39,6 @@ export function htmlPanel(l: Lote, datos: Datos, sitio: Sitio): string {
   const plan = `Hola, me interesa el lote ${l.id} de Las Palmeras. ¿Qué planes en cuotas tienen?`;
   const compartir = `${location.origin}${location.pathname}#lote=${l.id}`;
   return `${cab}
-    <ul class="datos">
-      ${l.m2 ? `<li><span>Área</span><b>${l.m2} m²</b></li>` : ""}
-      ${l.tipo ? `<li><span>Tipo</span><b>${l.tipo}</b></li>` : ""}
-      ${l.zona ? `<li><span>Zona</span><b>${l.zona}</b></li>` : ""}
-      ${l.ubicacion ? `<li><span>Frente a</span><b>${l.ubicacion}</b></li>` : ""}
-    </ul>
     <div class="opciones">
       ${l.precio ? `<div class="opcion">
         <p class="opcion-titulo">Al contado</p>
@@ -52,9 +46,17 @@ export function htmlPanel(l: Lote, datos: Datos, sitio: Sitio): string {
       </div>` : ""}
       ${cuotas}
     </div>
-    <p class="separa">Lo separas con ${soles(sitio.separacion)} el día de la visita.</p>
     <div class="botones">
       ${boton("📅 Agendar visita a este lote", enlaceWhatsapp(sitio, visita), "boton-principal")}
+    </div>
+    <p class="separa">Lo separas con ${soles(sitio.separacion)} el día de la visita.</p>
+    <ul class="datos">
+      ${l.m2 ? `<li><span>Área</span><b>${l.m2} m²</b></li>` : ""}
+      ${l.tipo ? `<li><span>Tipo</span><b>${l.tipo}</b></li>` : ""}
+      ${l.zona ? `<li><span>Zona</span><b>${l.zona}</b></li>` : ""}
+      ${l.ubicacion ? `<li><span>Frente a</span><b>${l.ubicacion}</b></li>` : ""}
+    </ul>
+    <div class="botones">
       ${boton("💬 Consultar cuotas", enlaceWhatsapp(sitio, plan), "boton-secundario")}
       <button type="button" class="boton boton-claro js-compartir" data-url="${compartir}" data-titulo="${nombre} · Las Palmeras de Huaral">🔗 Compartir</button>
       <a class="boton boton-claro" href="${sitio.mapsUrl}" target="_blank" rel="noopener">📍 Cómo llegar</a>

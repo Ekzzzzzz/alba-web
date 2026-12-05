@@ -119,7 +119,7 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 0.5rem; }
 
 /* --- panel del lote: hoja abajo en el celular, lateral en la computadora --- */
 .panel {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; max-height: 78vh; overflow-y: auto;
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; max-height: 52vh; overflow-y: auto;
   background: var(--tarjeta); border-radius: 20px 20px 0 0; box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.18);
   padding: 1.1rem 1rem calc(1rem + env(safe-area-inset-bottom));
 }
@@ -132,11 +132,11 @@ h1, h2, h3 { line-height: 1.15; margin: 0 0 0.5rem; }
 .datos { list-style: none; padding: 0; margin: 0.5rem 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
 .datos li { background: var(--fondo); border-radius: 10px; padding: 0.45rem 0.6rem; display: grid; }
 .datos span { font-size: 0.75rem; color: var(--suave); }
-.opciones { display: grid; gap: 0.5rem; margin: 0.6rem 0; }
+.opciones { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin: 0.5rem 0; }
 .opcion { border: 1px solid var(--borde); border-radius: 12px; padding: 0.6rem 0.8rem; }
 .opcion p { margin: 0.15rem 0; font-size: 0.9rem; }
 .opcion-titulo { font-weight: 700; color: var(--petroleo); }
-.cifra { font-size: 1.6rem !important; font-weight: 800; color: var(--petroleo-oscuro); }
+.cifra { font-size: 1.45rem !important; font-weight: 800; color: var(--petroleo-oscuro); }
 .cifra span { font-size: 0.9rem; font-weight: 600; color: var(--suave); }
 .separa { font-size: 0.9rem; margin: 0.3rem 0 0.6rem; }
 .botones { display: grid; gap: 0.45rem; }
