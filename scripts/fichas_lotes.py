@@ -4,7 +4,7 @@ Ficha de cada lote para compartir por WhatsApp (public/fichas/<id>.jpg, 1200 × 
 
 Cuando alguien toca "Agendar visita" o "Compartir", el mensaje lleva el enlace del lote (/lote/Z-7/) y WhatsApp
 muestra esta imagen como vista previa: el plano con el lote resaltado y, al lado, la manzana, el número, el área y
-las medidas. Así el cliente y Ofelia ven de qué lote se habla sin tener que descifrar códigos.
+las medidas. Así el cliente y la asesora ven de qué lote se habla sin tener que descifrar códigos.
 
 No lleva precio ni estado: cambian a diario y WhatsApp guarda la vista previa por mucho tiempo. Solo cambia si cambia
 el catastro (el dibujo del plano) o los datos fijos del lote: entonces se vuelve a correr.
