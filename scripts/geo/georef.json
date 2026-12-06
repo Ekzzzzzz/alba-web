@@ -1,7 +1,7 @@
 {
- "nota": "Plano (render de 5000 px) → coordenadas. a y b: similaridad px→metros (E, N) con la y de la imagen hacia abajo, sacada del 'Plano de ubicación' UTM del plano (LOTE 67-L): 0,156 m/px y giro de −151,4°. Ancla: el centro del contorno de la urbanización en el pin 'Las Palmeras de Huaral - Urbania' de Google Maps, verificado con el camino carrozable del lado noroeste. Para afinarla: medir el centro del óvalo en el lugar y cambiar ancla_px/ancla_latlon.",
- "a": -0.13683465664455868,
- "b": -0.07459360105664357,
+ "nota": "Plano (render de 5000 px) → coordenadas. a y b: similaridad px→metros (E, N) con la y de la imagen hacia abajo, sacada del 'Plano de ubicación' UTM del plano (LOTE 67-L): 0,156 m/px y giro de −151,4°. Ancla: el centro del contorno de la urbanización en el pin 'Las Palmeras de Huaral - Urbania' de Google Maps, verificado con el camino carrozable del lado noroeste. Para afinarla: medir el centro del óvalo en el lugar y cambiar ancla_px/ancla_latlon. Escala corregida el 5-dic con los lotes de 120 m² del plano (0,1422 m/px; el recuadro daba 0,1558).",
+ "a": -0.12490620217522302,
+ "b": -0.06809096206351724,
  "ancla_px": [
   2356.0,
   1864.0
