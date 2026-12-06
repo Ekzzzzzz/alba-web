@@ -1,10 +1,11 @@
 import * as maplibregl from "maplibre-gl";
-import type { GeoJSONSource, LngLatLike, Map as MapaGL } from "maplibre-gl";
+import type { ExpressionSpecification, LngLatLike, Map as MapaGL } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import mapasJson from "../config/mapas.json";
 import { soles } from "./formato";
 import { nombreLote } from "./panel";
+import { objetos3d } from "./objetos3d";
 import type { Datos, Lote } from "./tipos";
 
 interface ConfigMapas {
@@ -15,9 +16,23 @@ interface ConfigMapas {
 const config = mapasJson as ConfigMapas;
 maplibregl.setWorkerUrl(urlWorker);
 
-// Los vendidos (la mayoría) van en gris: lo que resalta es lo que se puede comprar
-const COLORES = { libre: "#22c55e", separado: "#f5b014", vendido: "#9aa5a4" } as const;
-const ZOOM_LOTE = 18.6;
+/** Paleta de la maqueta: lo disponible resalta en verde; lo demás, en gris claro (decisión de ekz) */
+export const COLOR = {
+  libre: "#22c55e",
+  elegido: "#0e9f47",
+  ocupado: "#c9cfcc",
+  calle: "#8f8b84",
+  vereda: "#ebe6dc",
+  sardinel: "#f2c94c",
+  pasto: "#6fae3e",
+  flores: "#d6496f",
+  otro: "#dcd6c9",
+  fondo: "#e8e2d4",
+} as const;
+const ZOOM_LOTE = 18.7;
+const capa = (nombre: string): ExpressionSpecification => ["==", ["get", "capa"], nombre];
+const esLibre: ExpressionSpecification = ["==", ["get", "estado"], "libre"];
+const estado = (nombre: string): ExpressionSpecification => ["boolean", ["feature-state", nombre], false];
 
 /** Distancia en km en línea recta (fórmula del haversine) */
 function km(a: [number, number], b: [number, number]): number {
@@ -27,11 +42,13 @@ function km(a: [number, number], b: [number, number]): number {
 }
 
 /**
- * El mapa: satélite, el plano oficial encima (georreferenciado), los lotes como polígonos con su color,
- * relieve en 3D, recorrido de cámara y lugares cercanos. Mantiene la misma interfaz que el plano 2D.
+ * El mapa: satélite de fondo y, encima, la maqueta vectorial del proyecto (calles, veredas con sardinel, parques,
+ * óvalo y los 623 lotes, nítidos a cualquier zoom), con nombres de calles, manzanas y lotes. En 3D: relieve real,
+ * veredas, palmeras, árboles, postes de luz y el pórtico de ingreso.
  */
 export class Mapa {
   private mapa: MapaGL;
+  private porId = new Map<string, Lote>();
   private hover: string | null = null;
   private elegido: string | null = null;
   private es3d = false;
@@ -41,61 +58,101 @@ export class Mapa {
   private listo: Promise<void>;
   private popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "etiqueta-lote" });
 
-  constructor(contenedor: HTMLElement, private datos: Datos, private alTocar: (lote: Lote) => void) {
+  constructor(contenedor: HTMLElement, private datos: Datos, maqueta: GeoJSON.FeatureCollection, private alTocar: (lote: Lote) => void) {
+    for (const l of datos.lotes) this.porId.set(l.id, l);
     const geo = datos.geo;
     this.mapa = new maplibregl.Map({
       container: contenedor,
       center: geo.centro as LngLatLike,
-      zoom: 16.4,
+      zoom: 16.2,
+      maxZoom: 20.5,
       bearing: geo.rumbo,
       pitch: 0,
-      maxPitch: 78,
+      maxPitch: 76,
       attributionControl: { compact: true },
       style: {
         version: 8,
+        glyphs: `${location.origin}/fuentes/{fontstack}/{range}.pbf`,
         sources: {
           satelite: { type: "raster", tiles: [config.satelite.url], tileSize: 256, maxzoom: config.satelite.maxzoom,
                       attribution: config.satelite.atribucion },
           relieve: { type: "raster-dem", tiles: [config.relieve.url], tileSize: 256, maxzoom: config.relieve.maxzoom,
                      encoding: "terrarium", attribution: config.relieve.atribucion },
-          plano: { type: "image", url: `/${datos.imagen.archivo}`,
-                   coordinates: geo.plano as [[number, number], [number, number], [number, number], [number, number]] },
+          maqueta: { type: "geojson", data: maqueta },
           lotes: { type: "geojson", promoteId: "id", data: this.geojson() },
+          objetos: { type: "geojson", data: objetos3d(maqueta) },
         },
         layers: [
-          { id: "satelite", type: "raster", source: "satelite" },
-          { id: "plano", type: "raster", source: "plano", paint: { "raster-opacity": 0.9, "raster-fade-duration": 0 } },
+          { id: "fondo", type: "background", paint: { "background-color": COLOR.fondo } },
+          { id: "satelite", type: "raster", source: "satelite", paint: { "raster-fade-duration": 150 } },
+          // --- la maqueta en el suelo ---
+          { id: "calles", type: "fill", source: "maqueta", filter: capa("suelo"),
+            paint: { "fill-color": COLOR.calle, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0.55, 16.5, 0.95] } },
+          { id: "otros", type: "fill", source: "maqueta", filter: capa("otro"), paint: { "fill-color": COLOR.otro } },
+          { id: "otros-borde", type: "line", source: "maqueta", filter: capa("otro"),
+            paint: { "line-color": "#b9b2a3", "line-width": 1, "line-dasharray": [3, 2] } },
+          { id: "veredas", type: "fill", source: "maqueta", filter: capa("manzana"), paint: { "fill-color": COLOR.vereda } },
+          { id: "parques", type: "fill", source: "maqueta", filter: capa("parque"), paint: { "fill-color": COLOR.pasto } },
+          { id: "ovalo-anillo", type: "fill", source: "maqueta", filter: capa("ovalo-anillo"), paint: { "fill-color": COLOR.vereda } },
+          { id: "ovalo-cesped", type: "fill", source: "maqueta", filter: capa("ovalo-cesped"), paint: { "fill-color": COLOR.pasto } },
+          { id: "ovalo-flores", type: "line", source: "maqueta", filter: capa("ovalo-cesped"),
+            paint: { "line-color": COLOR.flores, "line-width": ["interpolate", ["exponential", 2], ["zoom"], 15, 0.8, 19, 9] } },
+          { id: "bermas", type: "fill", source: "maqueta", filter: capa("berma"), paint: { "fill-color": COLOR.pasto } },
+          { id: "sardinel", type: "line", source: "maqueta",
+            filter: ["any", capa("manzana"), capa("parque"), capa("berma"), capa("ovalo-anillo")],
+            paint: { "line-color": COLOR.sardinel, "line-width": ["interpolate", ["exponential", 2], ["zoom"], 15, 0.4, 19, 3.2] } },
+          // --- los lotes ---
           {
             id: "lotes-relleno", type: "fill", source: "lotes",
             paint: {
-              "fill-color": ["match", ["get", "estado"], "libre", COLORES.libre, "separado", COLORES.separado, COLORES.vendido],
-              "fill-opacity": ["case",
-                ["boolean", ["feature-state", "elegido"], false], 0.95,
-                ["boolean", ["feature-state", "hover"], false], 0.85,
-                ["boolean", ["feature-state", "apagado"], false], 0.12,
-                ["==", ["get", "estado"], "vendido"], 0.32,
-                ["==", ["get", "estado"], "libre"], 0.72, 0.7],
-            },
-          },
-          {
-            id: "lotes-3d", type: "fill-extrusion", source: "lotes", layout: { visibility: "none" },
-            paint: {
-              "fill-extrusion-color": ["match", ["get", "estado"], "libre", COLORES.libre, "separado", COLORES.separado, COLORES.vendido],
-              "fill-extrusion-height": ["case",
-                ["boolean", ["feature-state", "elegido"], false], 9,
-                ["boolean", ["feature-state", "hover"], false], 4,
-                ["boolean", ["feature-state", "apagado"], false], 0.2,
-                ["==", ["get", "estado"], "vendido"], 0.25, 2.2],
-              "fill-extrusion-opacity": 0.88,
+              "fill-color": ["case", estado("elegido"), COLOR.elegido, esLibre, COLOR.libre, COLOR.ocupado],
+              "fill-opacity": ["case", estado("elegido"), 1, estado("hover"), 0.8, estado("apagado"), 0.35, 1],
             },
           },
           {
             id: "lotes-borde", type: "line", source: "lotes",
             paint: {
-              "line-color": ["case", ["boolean", ["feature-state", "elegido"], false], "#ffffff",
-                ["==", ["get", "estado"], "vendido"], "rgba(60,70,70,0.35)", "rgba(10,40,30,0.85)"],
-              "line-width": ["case", ["boolean", ["feature-state", "elegido"], false], 3.5, 0.8],
+              "line-color": ["case", estado("elegido"), "#062b16", "rgba(255,255,255,0.85)"],
+              "line-width": ["interpolate", ["linear"], ["zoom"], 15, ["case", estado("elegido"), 2, 0.3],
+                17, ["case", estado("elegido"), 3, 0.8], 19, ["case", estado("elegido"), 3.5, 1.6]],
             },
+          },
+          // --- 3D: palmeras, árboles, postes y el pórtico (se ven también desde arriba, como en un plano) ---
+          {
+            id: "objetos", type: "fill-extrusion", source: "objetos", minzoom: 14.5,
+            paint: {
+              "fill-extrusion-color": ["get", "color"],
+              "fill-extrusion-height": ["get", "alto"],
+              "fill-extrusion-base": ["get", "base"],
+              "fill-extrusion-opacity": 1,
+              "fill-extrusion-vertical-gradient": true,
+            },
+          },
+          // --- nombres ---
+          {
+            id: "nombres-calles", type: "symbol", source: "maqueta", filter: capa("calle"), minzoom: 16.2,
+            layout: { "symbol-placement": "line", "text-field": ["get", "nombre"], "text-font": ["Noto Sans Medium"],
+                      "text-size": ["interpolate", ["linear"], ["zoom"], 16.2, 10, 19, 14], "text-letter-spacing": 0.06,
+                      "text-transform": "uppercase", "symbol-spacing": 420, "text-max-angle": 30 },
+            paint: { "text-color": "#ffffff", "text-halo-color": "rgba(60,56,50,0.85)", "text-halo-width": 1.2 },
+          },
+          {
+            id: "nombres-lugares", type: "symbol", source: "maqueta", filter: capa("nombre-lugar"), minzoom: 15.6,
+            layout: { "text-field": ["get", "nombre"], "text-font": ["Noto Sans Medium"],
+                      "text-size": ["interpolate", ["linear"], ["zoom"], 15.6, 10, 19, 15], "text-max-width": 7 },
+            paint: { "text-color": "#1f4d14", "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.4 },
+          },
+          {
+            id: "numeros-lotes", type: "symbol", source: "lotes", minzoom: 17.4,
+            layout: { "text-field": ["get", "lote"], "text-font": ["Noto Sans Medium"],
+                      "text-size": ["interpolate", ["linear"], ["zoom"], 17.4, 9, 19.5, 15], "text-padding": 1 },
+            paint: { "text-color": ["case", esLibre, "#064022", "#59625f"] },
+          },
+          {
+            id: "nombres-mz", type: "symbol", source: "maqueta", filter: capa("nombre-mz"), minzoom: 14.6, maxzoom: 17.8,
+            layout: { "text-field": ["concat", "Mz ", ["get", "mz"]], "text-font": ["Noto Sans Medium"],
+                      "text-size": ["interpolate", ["linear"], ["zoom"], 14.6, 10, 17, 16] },
+            paint: { "text-color": "#10241f", "text-halo-color": "rgba(255,255,255,0.92)", "text-halo-width": 1.6 },
           },
         ],
       },
@@ -114,8 +171,7 @@ export class Mapa {
 
     // al pasar el mouse: se ilumina y muestra "Mz Z · Lote 7 · 120 m² · S/ 28 000"
     this.mapa.on("mousemove", "lotes-relleno", (e) => {
-      const f = e.features?.[0];
-      const id = f?.properties?.id as string | undefined;
+      const id = e.features?.[0]?.properties?.id as string | undefined;
       if (!id) return;
       this.mapa.getCanvas().style.cursor = "pointer";
       if (this.hover !== id) {
@@ -123,7 +179,7 @@ export class Mapa {
         this.hover = id;
         this.mapa.setFeatureState({ source: "lotes", id }, { hover: true });
       }
-      const l = this.datos.lotes.find((x) => x.id === id);
+      const l = this.porId.get(id);
       if (l) this.popup.setLngLat(e.lngLat).setHTML(this.etiqueta(l)).addTo(this.mapa);
     });
     this.mapa.on("mouseleave", "lotes-relleno", () => {
@@ -134,7 +190,7 @@ export class Mapa {
     });
     this.mapa.on("click", "lotes-relleno", (e) => {
       const id = e.features?.[0]?.properties?.id as string | undefined;
-      const l = id ? this.datos.lotes.find((x) => x.id === id) : undefined;
+      const l = id ? this.porId.get(id) : undefined;
       if (l) this.alTocar(l);
     });
     // cualquier gesto del usuario corta el recorrido automático
@@ -144,17 +200,16 @@ export class Mapa {
   private geojson(): GeoJSON.FeatureCollection {
     return {
       type: "FeatureCollection",
-      features: this.datos.lotes.filter((l) => l.poly).map((l) => ({
+      features: this.datos.lotes.map((l) => ({
         type: "Feature",
-        properties: { id: l.id, estado: l.estado },
-        geometry: { type: "Polygon", coordinates: [[...(l.poly as [number, number][]), (l.poly as [number, number][])[0]]] },
+        properties: { id: l.id, estado: l.estado, lote: l.lote },
+        geometry: { type: "Polygon", coordinates: [[...l.poly, l.poly[0]!]] },
       })),
     };
   }
 
   private etiqueta(l: Lote): string {
-    const partes = [`<b>${nombreLote(l)}</b>`];
-    if (l.frente && l.fondo) partes.push(`${l.frente} × ${l.fondo} m`);
+    const partes = [`<b>${nombreLote(l)}</b>`, `${Math.round(l.m2)} m²`];
     if (l.estado === "libre") partes.push(l.precio ? soles(l.precio) : "Precio a consultar");
     else partes.push("No disponible");
     return partes.join(" · ");
@@ -162,7 +217,7 @@ export class Mapa {
 
   private lugares(): void {
     for (const p of config.lugares) {
-      const d = km(this.datos.geo.centro as [number, number], [p.lon, p.lat]);
+      const d = km(this.datos.geo.centro, [p.lon, p.lat]);
       const el = document.createElement("div");
       el.className = "lugar";
       el.innerHTML = `<b>${p.nombre}</b><span>${p.detalle} · ${d.toFixed(0)} km en línea recta</span>`;
@@ -171,29 +226,38 @@ export class Mapa {
     const yo = document.createElement("div");
     yo.className = "lugar lugar-proyecto";
     yo.innerHTML = "<b>Las Palmeras de Huaral</b><span>Antigua Panamericana Norte Km 6.5</span>";
-    new maplibregl.Marker({ element: yo, anchor: "bottom" }).setLngLat(this.datos.geo.centro as LngLatLike).addTo(this.mapa);
-    const cerca = () => yo.classList.toggle("oculto-lejos", this.mapa.getZoom() > 14.8);
+    new maplibregl.Marker({ element: yo, anchor: "bottom" }).setLngLat(this.datos.geo.centro).addTo(this.mapa);
+    const cerca = () => yo.classList.toggle("oculto-lejos", this.mapa.getZoom() > 14.6);
     this.mapa.on("zoom", cerca);
     cerca();
+  }
+
+  /** Margen para que lo elegido no quede debajo de la tarjeta: abajo en el celular, a la derecha en la computadora */
+  private margen(): maplibregl.PaddingOptions {
+    const caja = this.mapa.getContainer();
+    return window.innerWidth < 900
+      ? { top: 0, left: 0, right: 0, bottom: Math.round(caja.clientHeight * 0.5) }
+      : { top: 0, left: 0, bottom: 0, right: Math.min(400, Math.round(caja.clientWidth * 0.35)) };
   }
 
   /** Todo el proyecto a la vista, orientado como el plano oficial */
   encuadrar(animar = true): void {
     this.girando = false;
-    this.mapa.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
-    // cameraForBounds no considera el giro: el zoom se calcula con las medidas reales del plano en metros
-    const [a, b, , d] = this.datos.geo.plano as [number, number][];
-    const lat = this.datos.geo.centro[1] ?? 0;
-    const m = (p: [number, number], q: [number, number]) => km(p, q) * 1000;
-    const ancho = m(a, b);
-    const alto = m(a, d);
+    // cameraForBounds no considera el giro: el zoom se calcula con las medidas reales del proyecto en metros
+    const [a, b, c, d] = this.datos.geo.caja as [[number, number], [number, number], [number, number], [number, number]];
+    const lat = this.datos.geo.centro[1];
     const lienzo = this.mapa.getContainer();
     const vertical = lienzo.clientHeight > lienzo.clientWidth;
+    const ancho = km(a, b) * 1000;
+    const alto = km(a, d) * 1000;
     const [an, al] = vertical ? [alto, ancho] : [ancho, alto];
-    const mpp = Math.max(an / lienzo.clientWidth, al / lienzo.clientHeight) * 1.08;
+    // en la computadora, el panel de filtros ocupa la izquierda: el proyecto se centra en lo que queda libre
+    const izquierda = window.innerWidth >= 900 ? 330 : 0;
+    const mpp = Math.max(an / (lienzo.clientWidth - izquierda), al / lienzo.clientHeight) * 1.06;
     const zoom = Math.log2((78271.517 * Math.cos((lat * Math.PI) / 180)) / mpp);   // MapLibre usa mosaicos de 512 px
-    const centro: [number, number] = [(a[0] + this.datos.geo.plano[2]![0]!) / 2, (a[1] + this.datos.geo.plano[2]![1]!) / 2];
-    const destino = { center: centro, zoom, bearing: this.rumboVista(), pitch: this.es3d ? 55 : 0 };
+    const centro: [number, number] = [(a[0] + c[0]) / 2, (a[1] + c[1]) / 2];
+    const destino = { center: centro, zoom, bearing: this.rumboVista(), pitch: this.es3d ? 55 : 0,
+                      padding: { top: 0, bottom: 0, right: 0, left: izquierda } };
     animar ? this.mapa.flyTo({ ...destino, duration: 1200 }) : this.mapa.jumpTo(destino);
   }
 
@@ -212,16 +276,22 @@ export class Mapa {
       this.pendiente = id;
       return;
     }
-    const l = this.datos.lotes.find((x) => x.id === id);
-    if (!l?.c) return;
+    const l = this.porId.get(id);
+    if (!l) return;
     this.girando = false;
-    // deja libre el espacio del panel: abajo en el celular, a la derecha en la computadora
-    const caja = this.mapa.getContainer();
-    const celular = window.innerWidth < 900;
-    const padding = celular ? { top: 0, left: 0, right: 0, bottom: Math.round(caja.clientHeight * 0.5) }
-                            : { top: 0, left: 0, bottom: 0, right: Math.min(400, Math.round(caja.clientWidth * 0.35)) };
-    this.mapa.flyTo({ center: l.c as LngLatLike, zoom: ZOOM_LOTE, pitch: this.es3d ? 60 : 0, padding,
+    this.mapa.flyTo({ center: l.c, zoom: ZOOM_LOTE, pitch: this.es3d ? 60 : 0, padding: this.margen(),
                       bearing: this.rumboVista(), duration: 1400, essential: true });
+  }
+
+  /** Vuela a un lugar del proyecto (pórtico, óvalo, parques), en 3D para que se vea como en la visita.
+   *  El pórtico se mira desde la Av. El Sol hacia el óvalo, como en la foto del plano. */
+  async volarA(c: [number, number], portico = false): Promise<void> {
+    await this.listo;
+    this.girando = false;
+    await this.modo3d(true, false);
+    const padding = window.innerWidth < 900 ? { top: 0, left: 0, right: 0, bottom: 0 } : { top: 0, bottom: 0, right: 0, left: 330 };
+    this.mapa.flyTo({ center: c, zoom: portico ? 19.2 : 18.4, pitch: portico ? 72 : 62, padding, duration: 2200, essential: true,
+                      bearing: this.datos.geo.rumbo + (portico ? 0 : 20) });
   }
 
   marcar(id: string | null): void {
@@ -243,63 +313,75 @@ export class Mapa {
     return n;
   }
 
-  /** Vista 3D: relieve real (los cerros), cielo, lotes con altura y cámara inclinada */
-  async modo3d(activar: boolean): Promise<void> {
+  get en3d(): boolean {
+    return this.es3d;
+  }
+
+  /** Vista 3D: relieve real (los cerros), cielo y cámara inclinada. Los lotes y las veredas van pegados al relieve
+   *  (si se extruyen, en terreno con pendiente aparecen "muros" debajo); lo que tiene altura son los objetos. */
+  async modo3d(activar: boolean, inclinar = true): Promise<void> {
     await this.listo;
     if (activar === this.es3d) return;   // ya está así: no mover la cámara (cortaría un vuelo en curso)
     this.es3d = activar;
     if (activar) {
-      this.mapa.setTerrain({ source: "relieve", exaggeration: 1.4 });
+      this.mapa.setTerrain({ source: "relieve", exaggeration: 1.3 });
       this.mapa.setSky({ "sky-color": "#a9cbe0", "horizon-color": "#efe7da", "fog-color": "#e9e2d6", "sky-horizon-blend": 0.6,
                          "horizon-fog-blend": 0.5, "fog-ground-blend": 0.4 });
-      this.mapa.setLayoutProperty("lotes-3d", "visibility", "visible");
-      this.mapa.easeTo({ pitch: 60, duration: 900 });
+      if (inclinar) this.mapa.easeTo({ pitch: 60, duration: 900 });
     } else {
       this.mapa.setTerrain(null);
-      this.mapa.setLayoutProperty("lotes-3d", "visibility", "none");
-      this.mapa.easeTo({ pitch: 0, duration: 700 });
+      if (inclinar) this.mapa.easeTo({ pitch: 0, duration: 700 });
     }
   }
 
-  /** Recorrido de cámara: desde el Megapuerto hasta el proyecto, y una vuelta alrededor (como un dron) */
+  /** Recorrido de cámara: del Megapuerto al proyecto, el pórtico, el óvalo y una vuelta (como un dron) */
   async recorrido(): Promise<void> {
     await this.listo;
-    if (!this.es3d) await this.modo3d(true);
+    await this.modo3d(true);
     this.girando = true;
-    const centro = this.datos.geo.centro as [number, number];
+    const centro = this.datos.geo.centro;
     const puerto = config.lugares[0];
+    const portico = this.datos.lugares.find((l) => l.nombre.startsWith("Pórtico"));
+    const sin = { top: 0, bottom: 0, left: 0, right: 0 };
     const paso = (opts: maplibregl.FlyToOptions) =>
-      new Promise<void>((ok) => { this.mapa.once("moveend", () => ok()); this.mapa.flyTo({ ...opts, essential: true }); });
+      new Promise<void>((ok) => { this.mapa.once("moveend", () => ok()); this.mapa.flyTo({ padding: sin, ...opts, essential: true }); });
     if (puerto) await paso({ center: [puerto.lon, puerto.lat], zoom: 12.6, pitch: 55, bearing: 20, duration: 2200 });
     if (!this.girando) return;
-    await paso({ center: centro, zoom: 15.6, pitch: 65, bearing: this.datos.geo.rumbo - 40, duration: 4200, curve: 1.6 });
+    await paso({ center: centro, zoom: 15.8, pitch: 62, bearing: this.datos.geo.rumbo - 30, duration: 4200, curve: 1.6 });
+    if (!this.girando) return;
+    if (portico) {
+      // el pórtico visto desde la Av. El Sol, mirando hacia el óvalo (como en la foto del plano)
+      await paso({ center: portico.c, zoom: 18.6, pitch: 70, bearing: this.datos.geo.rumbo, duration: 3200 });
+      if (!this.girando) return;
+      await paso({ center: centro, zoom: 18.2, pitch: 66, bearing: this.datos.geo.rumbo + 10, duration: 4200, curve: 1.1 });
+      if (!this.girando) return;
+    }
     let rumbo = this.mapa.getBearing();
     const girar = () => {
       if (!this.girando) return;
-      rumbo += 0.12;
+      rumbo += 0.1;
       this.mapa.jumpTo({ bearing: rumbo });
       requestAnimationFrame(girar);
     };
-    this.mapa.easeTo({ zoom: 16.8, pitch: 62, duration: 2500 });
+    this.mapa.easeTo({ zoom: 16.9, pitch: 62, duration: 2500 });
     requestAnimationFrame(girar);
   }
 
   /** Portada: el proyecto en 3D girando despacio, como un dron (se detiene al explorar o tocar el mapa) */
   async orbitar(): Promise<void> {
     await this.listo;
-    await this.modo3d(true);
+    await this.modo3d(true, false);
     this.girando = true;
-    const centro = this.datos.geo.centro as LngLatLike;
     // el proyecto gira a la derecha del título (computadora) o encima de él (celular)
     const caja = this.mapa.getContainer();
     const celular = window.innerWidth < 900;
     const padding = celular ? { top: 0, left: 0, right: 0, bottom: Math.round(caja.clientHeight * 0.45) }
                             : { top: 0, bottom: 0, right: 0, left: Math.round(caja.clientWidth * 0.42) };
-    this.mapa.jumpTo({ center: centro, zoom: celular ? 15.3 : 15.9, pitch: 64, bearing: this.datos.geo.rumbo - 25, padding });
+    this.mapa.jumpTo({ center: this.datos.geo.centro, zoom: celular ? 15.4 : 16.1, pitch: 62, bearing: this.datos.geo.rumbo - 25, padding });
     let rumbo = this.mapa.getBearing();
     const girar = () => {
       if (!this.girando) return;
-      rumbo += 0.06;
+      rumbo += 0.05;
       this.mapa.jumpTo({ bearing: rumbo });
       requestAnimationFrame(girar);
     };
@@ -310,12 +392,8 @@ export class Mapa {
     this.girando = false;
   }
 
-  /** Muestra u oculta el plano oficial encima del satélite */
-  planoVisible(visible: boolean): void {
-    this.mapa.setPaintProperty("plano", "raster-opacity", visible ? 0.9 : 0);
-  }
-
-  get fuente(): GeoJSONSource | undefined {
-    return this.mapa.getSource("lotes") as GeoJSONSource | undefined;
+  /** Muestra u oculta la foto satelital (sin ella queda la maqueta limpia) */
+  sateliteVisible(visible: boolean): void {
+    this.mapa.setLayoutProperty("satelite", "visibility", visible ? "visible" : "none");
   }
 }

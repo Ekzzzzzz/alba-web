@@ -76,6 +76,8 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
 .desarrolla { position: absolute; left: clamp(1.2rem, 5vw, 4rem); bottom: 1.5rem; display: flex; align-items: center; gap: 0.6rem; font-size: 0.8rem; opacity: 0.9; }
 .desarrolla img { height: 34px; width: auto; background: #fff; border-radius: 10px; padding: 4px 10px; }
 .explorando .intro { opacity: 0; pointer-events: none; }
+/* en la portada, los controles del mapa no compiten con los botones */
+.app:not(.explorando) .maplibregl-ctrl-group, .app:not(.explorando) .maplibregl-ctrl-scale { display: none; }
 
 /* lo que solo aparece al explorar */
 .filtros-panel, .controles, .zoom, .aviso, .barra-movil { transition: opacity 0.4s; }
@@ -103,8 +105,7 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
 .conteos b { margin-left: auto; font-variant-numeric: tabular-nums; }
 .punto { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
 .punto.libre { background: var(--verde); }
-.punto.separado { background: var(--ambar); }
-.punto.vendido { background: var(--gris); }
+.punto.ocupado { background: #c9cfcc; }
 .precio { display: grid; gap: 0.3rem; font-size: 0.88rem; margin-top: 0.9rem; }
 .precio b { color: #86efac; }
 .precio input { width: 100%; accent-color: var(--verde); }
@@ -147,9 +148,22 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
 .tarjeta-cabeza h3 { font-size: 1.45rem; margin: 0; }
 .estado { padding: 0.15rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 800; }
 .estado.libre { background: #dcfce7; color: var(--verde-oscuro); }
-.estado.separado { background: #fef3c7; color: #8a5d00; }
-.estado.vendido { background: #eef1f0; color: #5b6b6a; }
-.lugar-lote { margin: 0.35rem 0 0.7rem; font-size: 0.85rem; color: var(--suave); }
+.estado.ocupado { background: #eef1f0; color: #5b6b6a; }
+.lugar-lote { margin: 0.35rem 0 0.7rem; font-size: 0.85rem; color: var(--suave); display: flex; align-items: center; gap: 0.3rem; }
+.icono-svg { width: 1.1em; height: 1.1em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.boton .icono-svg { width: 1.2em; height: 1.2em; }
+.planes { display: flex; gap: 0.35rem; margin: 0.7rem 0 0; flex-wrap: wrap; }
+.plan {
+  flex: 1; min-height: 36px; border-radius: 10px; border: 1px solid var(--borde); background: #fff; font: inherit;
+  font-size: 0.85rem; font-weight: 700; color: var(--suave); cursor: pointer;
+}
+.plan[aria-pressed="true"] { border-color: var(--verde-oscuro); color: var(--verde-oscuro); background: #f0fdf4; }
+.lugares { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.lugar-boton {
+  min-height: 32px; padding: 0 0.7rem; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06); color: #fff; font: inherit; font-size: 0.82rem; cursor: pointer;
+}
+.lugar-boton:hover { background: rgba(255, 255, 255, 0.14); }
 .texto-estado { font-size: 0.92rem; line-height: 1.45; }
 .cifras-lote { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
 .cifras-lote div { background: var(--fondo); border-radius: 12px; padding: 0.45rem 0.6rem; display: grid; }
@@ -166,7 +180,8 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
 .desglose .total { border-top: 1px solid var(--borde); padding-top: 0.45rem; font-size: 1rem; }
 .botones { display: grid; gap: 0.45rem; margin-top: 0.6rem; }
 .enlaces { display: flex; justify-content: center; gap: 1.2rem; margin: 0.6rem 0 0.2rem; }
-.enlace { background: none; border: 0; font: inherit; font-size: 0.9rem; font-weight: 600; color: var(--noche); text-decoration: none; cursor: pointer; }
+.enlace { background: none; border: 0; font: inherit; font-size: 0.9rem; font-weight: 600; color: var(--noche); text-decoration: none; cursor: pointer;
+          display: inline-flex; align-items: center; gap: 0.35rem; }
 
 /* etiquetas y marcadores del mapa */
 .etiqueta-lote .maplibregl-popup-content { padding: 0.4rem 0.65rem; border-radius: 10px; font-size: 0.85rem; box-shadow: var(--sombra); color: var(--texto); }
@@ -205,7 +220,7 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
 @media (max-width: 899px) {
   .menu { display: none; }
   .cabecera .boton-chico { margin-left: auto; }
-  .intro { justify-content: flex-end; padding-bottom: 1.6rem;
+  .intro { justify-content: flex-end; padding-bottom: calc(2.6rem + env(safe-area-inset-bottom));
            background: linear-gradient(0deg, rgba(8, 28, 27, 0.95) 0%, rgba(8, 28, 27, 0.65) 55%, rgba(8, 28, 27, 0.05) 85%); }
   .intro h1 { font-size: 2.7rem; }
   .bajada { font-size: 1rem; }

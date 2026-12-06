@@ -51,7 +51,7 @@ print("estadísticas", round(time.time()-t0,1),"s")
 out=[]
 for k,s in st.items():
     a=s[0]
-    if not (1800<a<30000): continue
+    if not (600<a<80000): continue
     filas=s[8]
     # casco convexo desde los extremos de cada fila
     pts=[(f[0],y) for y,f in filas.items()]+[(f[1],y) for y,f in filas.items()]

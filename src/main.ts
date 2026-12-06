@@ -1,7 +1,7 @@
 import "./estilos.css";
 import sitioJson from "../config/sitio.json";
 import { enlaceWhatsapp, fechaCorta, idDeBusqueda, soles } from "./formato";
-import { abrirCotizacion, htmlPanel } from "./panel";
+import { abrirCotizacion, htmlPanel, planMasLargo, type Modo } from "./panel";
 import type { Datos, Lote, Sitio } from "./tipos";
 
 const sitio = sitioJson as Sitio;
@@ -36,39 +36,45 @@ function videoPerezoso(): void {
 async function iniciar(): Promise<void> {
   enlacesFijos();
   videoPerezoso();
-  const r = await fetch("/datos/lotes.json", { cache: "no-cache" });
+  const [r, rm] = await Promise.all([fetch("/datos/lotes.json", { cache: "no-cache" }), fetch("/datos/mapa.json", { cache: "no-cache" })]);
+  if (!r.ok || !rm.ok) throw new Error("datos");
   const datos = (await r.json()) as Datos;
+  const maqueta = (await rm.json()) as GeoJSON.FeatureCollection;
   const libres = datos.lotes.filter((l) => l.estado === "libre");
   const precios = libres.map((l) => l.precio).filter((p): p is number => typeof p === "number");
   const desde = precios.length ? Math.min(...precios) : 0;
   const hasta = precios.length ? Math.max(...precios) : 0;
   const fecha = fechaCorta(datos.plano_fecha);
 
+  const cuotas = libres.flatMap((l) => l.planes ?? []).map((p) => p[2]);
   $("cifras").innerHTML = `
     <li><b>${datos.conteo.libre}</b> lotes disponibles</li>
-    <li>desde <b>${soles(desde)}</b> al contado</li>
-    <li><b>120 m²</b> · 8 × 15 m</li>`;
+    ${desde ? `<li>desde <b>${soles(desde)}</b> al contado</li>` : ""}
+    ${cuotas.length ? `<li>cuotas desde <b>${soles(Math.min(...cuotas))}</b> al mes</li>` : ""}`;
   $("plano-fecha").textContent = `Plano del ${fecha} · se actualiza a diario`;
   $("aviso").textContent = `Disponibilidad según el plano del ${fecha}; se confirma al separar. Precios sujetos a disponibilidad.`;
   $("conteos").innerHTML = `
     <li><span class="punto libre"></span>Disponibles<b>${datos.conteo.libre}</b></li>
-    <li><span class="punto vendido"></span>No disponibles<b>${datos.conteo.vendido + datos.conteo.separado}</b></li>`;
+    <li><span class="punto ocupado"></span>No disponibles<b>${datos.conteo["no-disponible"]}</b></li>`;
 
   // --- el mapa (MapLibre se carga aparte) ---
   const { Mapa } = await import("./mapa");
   const panel = $<HTMLElement>("panel");
   const app = $<HTMLElement>("app");
   let elegido: Lote | null = null;
-  let modo: "contado" | "cuotas" = "contado";
-  const mapa = new Mapa($("lienzo"), datos, (l) => abrir(l));
+  let modo: Modo = { tipo: "contado" };
+  const mapa = new Mapa($("lienzo"), datos, maqueta, (l) => abrir(l));
 
   const intro = $<HTMLElement>("intro");
-  function explorar(encuadrar = true): void {
-    if (app.classList.contains("explorando")) return;
+  const boton3d = $<HTMLButtonElement>("modo-3d");
+  /** Sale de la portada (vista 2D). Devuelve cuándo terminó, para que otro vuelo no se cruce con este. */
+  function explorar(encuadrar = true): Promise<void> {
+    if (app.classList.contains("explorando")) return Promise.resolve();
     app.classList.add("explorando");
     intro.setAttribute("aria-hidden", "true");
     mapa.detenerRecorrido();
-    void mapa.modo3d(false).then(() => { if (encuadrar) mapa.encuadrar(); });
+    boton3d.setAttribute("aria-pressed", "false");
+    return mapa.modo3d(false, encuadrar).then(() => { if (encuadrar) mapa.encuadrar(); });
   }
   for (const b of document.querySelectorAll<HTMLElement>(".js-explorar")) {
     b.addEventListener("click", (e) => {
@@ -79,11 +85,11 @@ async function iniciar(): Promise<void> {
   }
 
   function abrir(l: Lote, centrar = true): void {
-    explorar(false);   // sin encuadre general: pisaría el vuelo al lote
+    // sin encuadre general (pisaría el vuelo al lote); el vuelo empieza cuando la portada ya se fue
+    void explorar(false).then(() => { if (centrar) mapa.irA(l.id); });
     elegido = l;
-    modo = "contado";
+    modo = { tipo: "contado" };
     mapa.marcar(l.id);
-    if (centrar) mapa.irA(l.id);
     panel.innerHTML = htmlPanel(l, datos, sitio, modo);
     panel.hidden = false;
     app.classList.remove("filtros-abiertos");
@@ -98,9 +104,10 @@ async function iniciar(): Promise<void> {
   panel.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;
     if (t.closest(".cerrar")) return cerrar();
-    const pestana = t.closest<HTMLButtonElement>(".pestana");
+    const pestana = t.closest<HTMLButtonElement>(".pestana, .plan");
     if (pestana && elegido) {
-      modo = pestana.dataset.modo === "cuotas" ? "cuotas" : "contado";
+      const meses = Number(pestana.dataset.meses) || planMasLargo(elegido);
+      modo = pestana.dataset.modo === "contado" || !meses ? { tipo: "contado" } : { tipo: "cuotas", meses };
       panel.innerHTML = htmlPanel(elegido, datos, sitio, modo);
       return;
     }
@@ -123,7 +130,7 @@ async function iniciar(): Promise<void> {
   const tipos = [...new Set(libres.map((l) => l.tipo).filter((t): t is string => !!t))];
   const orden = ["Calle", "Frente al parque", "Avenida", "Esquina", "Óvalo"];
   tipos.sort((a, b) => orden.indexOf(a) - orden.indexOf(b));
-  const hay48 = libres.some((l) => l.plan48);
+  const hay48 = libres.some((l) => l.planes?.some((p) => p[0] === 48));
   $("filtros").innerHTML = `
     ${precios.length ? `<label class="precio">
       <span>Precio al contado hasta <b id="precio-valor">${soles(hasta)}</b></span>
@@ -132,21 +139,33 @@ async function iniciar(): Promise<void> {
     <p class="panel-titulo">Tipo de lote</p>
     <div class="chips" role="group" aria-label="Tipo de lote">
       ${tipos.map((t) => `<button type="button" class="chip" aria-pressed="false" data-tipo="${t}">${t}</button>`).join("")}
-      ${hay48 ? `<button type="button" class="chip" aria-pressed="false" data-plan48="1">Inicial ${soles(sitio.plan48.inicial)}</button>` : ""}
+      ${hay48 ? `<button type="button" class="chip" aria-pressed="false" data-plan48="1">Hasta 48 cuotas</button>` : ""}
     </div>
-    <p class="resultado" id="resultado">${datos.conteo.libre} lotes disponibles</p>`;
+    <p class="resultado" id="resultado">${datos.conteo.libre} lotes disponibles</p>
+    <p class="panel-titulo">Lugares</p>
+    <div class="lugares" role="group" aria-label="Lugares del proyecto">
+      ${datos.lugares.map((g, i) => `<button type="button" class="lugar-boton" data-lugar="${i}">${g.nombre}</button>`).join("")}
+    </div>`;
   const activos = new Set<string>();
   let solo48 = false;
   let tope = hasta;
   function aplicarFiltros(): void {
     const n = mapa.filtrar((l) =>
       (activos.size === 0 || (l.tipo !== undefined && activos.has(l.tipo))) &&
-      (!solo48 || !!l.plan48) && (l.precio === undefined || l.precio <= tope));
+      (!solo48 || !!l.planes?.some((p) => p[0] === 48)) && (l.precio === undefined || l.precio <= tope));
     const filtrando = activos.size > 0 || solo48 || tope < hasta;
     $("resultado").textContent = `${n} ${n === 1 ? "lote disponible" : "lotes disponibles"}${filtrando ? " con tu filtro" : ""}`;
     $("resumen-movil").textContent = `${n} disponibles`;
   }
   $("filtros").addEventListener("click", (e) => {
+    const g = (e.target as HTMLElement).closest<HTMLButtonElement>(".lugar-boton");
+    const lugar = g ? datos.lugares[Number(g.dataset.lugar)] : undefined;
+    if (lugar) {
+      app.classList.remove("filtros-abiertos");
+      boton3d.setAttribute("aria-pressed", "true");
+      void mapa.volarA(lugar.c, lugar.nombre.startsWith("Pórtico"));
+      return;
+    }
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".chip");
     if (!b) return;
     const on = b.getAttribute("aria-pressed") !== "true";
@@ -178,7 +197,6 @@ async function iniciar(): Promise<void> {
   $("zoom-mas").addEventListener("click", () => mapa.zoom(1.5));
   $("zoom-menos").addEventListener("click", () => mapa.zoom(1 / 1.5));
   $("zoom-todo").addEventListener("click", () => mapa.encuadrar());
-  const boton3d = $<HTMLButtonElement>("modo-3d");
   boton3d.addEventListener("click", () => {
     const on = boton3d.getAttribute("aria-pressed") !== "true";
     boton3d.setAttribute("aria-pressed", String(on));
@@ -189,11 +207,11 @@ async function iniciar(): Promise<void> {
     boton3d.setAttribute("aria-pressed", "true");
     void mapa.recorrido();
   });
-  const botonPlano = $<HTMLButtonElement>("ver-plano");
-  botonPlano.addEventListener("click", () => {
-    const on = botonPlano.getAttribute("aria-pressed") !== "true";
-    botonPlano.setAttribute("aria-pressed", String(on));
-    mapa.planoVisible(on);
+  const botonSatelite = $<HTMLButtonElement>("ver-satelite");
+  botonSatelite.addEventListener("click", () => {
+    const on = botonSatelite.getAttribute("aria-pressed") !== "true";
+    botonSatelite.setAttribute("aria-pressed", String(on));
+    mapa.sateliteVisible(on);
   });
 
   // --- enlace directo (#lote=F-3) o portada con el dron virtual ---
