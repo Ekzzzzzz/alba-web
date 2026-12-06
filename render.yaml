@@ -1,10 +1,17 @@
-# Render Blueprint: sitio estático (no se duerme; lo sirve la CDN de Render).
+# Render Blueprint: sitio estático (no se duerme; lo sirve la CDN de Render). Cada `git push` a main lo vuelve a publicar.
+# Sintaxis verificada en https://render.com/docs/blueprint-spec (6-dic-2026).
 services:
   - type: web
     name: alba-inversiones
     runtime: static
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
+    envVars:
+      # se escriben en el panel de Render al crear el sitio (sync: false = Render los pide; nunca van en git)
+      - key: SITIO_URL          # la dirección del sitio, ej. https://alba-inversiones.onrender.com
+        sync: false
+      - key: VITE_ESRI_KEY      # la clave del satélite (está en Bitwarden)
+        sync: false
     headers:
       - path: /datos/*
         name: Cache-Control
