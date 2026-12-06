@@ -14,7 +14,8 @@ interface ConfigMapas {
 const config = mapasJson as ConfigMapas;
 maplibregl.setWorkerUrl(urlWorker);
 
-const COLORES = { libre: "#2ba534", separado: "#f7b31d", vendido: "#d94a4a" } as const;
+// Los vendidos (la mayoría) van en gris: lo que resalta es lo que se puede comprar
+const COLORES = { libre: "#22c55e", separado: "#f5b014", vendido: "#9aa5a4" } as const;
 const ZOOM_LOTE = 18.6;
 
 /** Distancia en km en línea recta (fórmula del haversine) */
@@ -71,7 +72,8 @@ export class Mapa {
                 ["boolean", ["feature-state", "elegido"], false], 0.95,
                 ["boolean", ["feature-state", "hover"], false], 0.85,
                 ["boolean", ["feature-state", "apagado"], false], 0.12,
-                ["==", ["get", "estado"], "libre"], 0.62, 0.5],
+                ["==", ["get", "estado"], "vendido"], 0.32,
+                ["==", ["get", "estado"], "libre"], 0.72, 0.7],
             },
           },
           {
@@ -82,14 +84,15 @@ export class Mapa {
                 ["boolean", ["feature-state", "elegido"], false], 9,
                 ["boolean", ["feature-state", "hover"], false], 4,
                 ["boolean", ["feature-state", "apagado"], false], 0.2,
-                ["==", ["get", "estado"], "vendido"], 2.6, 1.2],
+                ["==", ["get", "estado"], "vendido"], 0.25, 2.2],
               "fill-extrusion-opacity": 0.88,
             },
           },
           {
             id: "lotes-borde", type: "line", source: "lotes",
             paint: {
-              "line-color": ["case", ["boolean", ["feature-state", "elegido"], false], "#ffffff", "rgba(18,49,47,0.75)"],
+              "line-color": ["case", ["boolean", ["feature-state", "elegido"], false], "#ffffff",
+                ["==", ["get", "estado"], "vendido"], "rgba(60,70,70,0.35)", "rgba(10,40,30,0.85)"],
               "line-width": ["case", ["boolean", ["feature-state", "elegido"], false], 3.5, 0.8],
             },
           },
@@ -176,6 +179,7 @@ export class Mapa {
   /** Todo el proyecto a la vista, orientado como el plano oficial */
   encuadrar(animar = true): void {
     this.girando = false;
+    this.mapa.setPadding({ top: 0, bottom: 0, left: 0, right: 0 });
     // cameraForBounds no considera el giro: el zoom se calcula con las medidas reales del plano en metros
     const [a, b, , d] = this.datos.geo.plano as [number, number][];
     const lat = this.datos.geo.centro[1] ?? 0;
@@ -183,11 +187,19 @@ export class Mapa {
     const ancho = m(a, b);
     const alto = m(a, d);
     const lienzo = this.mapa.getContainer();
-    const mpp = Math.max(ancho / lienzo.clientWidth, alto / lienzo.clientHeight) * 1.08;
+    const vertical = lienzo.clientHeight > lienzo.clientWidth;
+    const [an, al] = vertical ? [alto, ancho] : [ancho, alto];
+    const mpp = Math.max(an / lienzo.clientWidth, al / lienzo.clientHeight) * 1.08;
     const zoom = Math.log2((78271.517 * Math.cos((lat * Math.PI) / 180)) / mpp);   // MapLibre usa mosaicos de 512 px
     const centro: [number, number] = [(a[0] + this.datos.geo.plano[2]![0]!) / 2, (a[1] + this.datos.geo.plano[2]![1]!) / 2];
-    const destino = { center: centro, zoom, bearing: this.datos.geo.rumbo, pitch: this.es3d ? 55 : 0 };
+    const destino = { center: centro, zoom, bearing: this.rumboVista(), pitch: this.es3d ? 55 : 0 };
     animar ? this.mapa.flyTo({ ...destino, duration: 1200 }) : this.mapa.jumpTo(destino);
+  }
+
+  /** Rumbo del mapa: el del plano oficial; en pantallas verticales, girado 90° para que el lado largo use el alto */
+  private rumboVista(): number {
+    const c = this.mapa.getContainer();
+    return this.datos.geo.rumbo + (c.clientHeight > c.clientWidth ? 90 : 0);
   }
 
   zoom(factor: number): void {
@@ -208,7 +220,7 @@ export class Mapa {
     const padding = celular ? { top: 0, left: 0, right: 0, bottom: Math.round(caja.clientHeight * 0.5) }
                             : { top: 0, left: 0, bottom: 0, right: Math.min(400, Math.round(caja.clientWidth * 0.35)) };
     this.mapa.flyTo({ center: l.c as LngLatLike, zoom: ZOOM_LOTE, pitch: this.es3d ? 60 : 0, padding,
-                      bearing: this.datos.geo.rumbo, duration: 1400, essential: true });
+                      bearing: this.rumboVista(), duration: 1400, essential: true });
   }
 
   marcar(id: string | null): void {
@@ -233,6 +245,7 @@ export class Mapa {
   /** Vista 3D: relieve real (los cerros), cielo, lotes con altura y cámara inclinada */
   async modo3d(activar: boolean): Promise<void> {
     await this.listo;
+    if (activar === this.es3d) return;   // ya está así: no mover la cámara (cortaría un vuelo en curso)
     this.es3d = activar;
     if (activar) {
       this.mapa.setTerrain({ source: "relieve", exaggeration: 1.4 });
@@ -267,6 +280,28 @@ export class Mapa {
       requestAnimationFrame(girar);
     };
     this.mapa.easeTo({ zoom: 16.8, pitch: 62, duration: 2500 });
+    requestAnimationFrame(girar);
+  }
+
+  /** Portada: el proyecto en 3D girando despacio, como un dron (se detiene al explorar o tocar el mapa) */
+  async orbitar(): Promise<void> {
+    await this.listo;
+    await this.modo3d(true);
+    this.girando = true;
+    const centro = this.datos.geo.centro as LngLatLike;
+    // el proyecto gira a la derecha del título (computadora) o encima de él (celular)
+    const caja = this.mapa.getContainer();
+    const celular = window.innerWidth < 900;
+    const padding = celular ? { top: 0, left: 0, right: 0, bottom: Math.round(caja.clientHeight * 0.45) }
+                            : { top: 0, bottom: 0, right: 0, left: Math.round(caja.clientWidth * 0.42) };
+    this.mapa.jumpTo({ center: centro, zoom: celular ? 15.3 : 15.9, pitch: 64, bearing: this.datos.geo.rumbo - 25, padding });
+    let rumbo = this.mapa.getBearing();
+    const girar = () => {
+      if (!this.girando) return;
+      rumbo += 0.06;
+      this.mapa.jumpTo({ bearing: rumbo });
+      requestAnimationFrame(girar);
+    };
     requestAnimationFrame(girar);
   }
 
