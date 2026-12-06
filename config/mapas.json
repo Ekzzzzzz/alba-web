@@ -3,9 +3,9 @@
     "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     "maxzoom": 17,
     "atribucion": "Imágenes © Esri, Maxar, Earthstar Geographics",
-    "nota": "Sin clave: el servicio público de Esri, SOLO PARA EL PROTOTIPO LOCAL. Con la clave de ArcGIS Location Platform en .env.local (VITE_ESRI_KEY, nunca en git) se usa url_con_clave, con licencia comercial (2 M mosaicos gratis al mes). ⚠️ url_con_clave y el zoom máximo se verifican con la clave real.",
+    "nota": "Sin clave: el servicio público de Esri, SOLO PARA EL PROTOTIPO LOCAL. Con la clave de ArcGIS Location Platform en .env.local (VITE_ESRI_KEY, nunca en git) se usa url_con_clave (World Imagery con licencia comercial, 2 M mosaicos gratis al mes; probado el 6-dic). En Huaral la foto llega hasta el zoom 17 (18+ responde 404), igual que la pública.",
     "url_con_clave": "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-    "atribucion_con_clave": "Powered by Esri · Imágenes © Esri, Maxar, Earthstar Geographics"
+    "atribucion_con_clave": "Powered by Esri · Imágenes: Esri, Vantor, Earthstar Geographics y otros"
   },
   "relieve": {
     "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
