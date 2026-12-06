@@ -113,7 +113,7 @@ export function htmlPanel(l: Lote, datos: Datos, sitio: Sitio, modo: Modo = { ti
       <button type="button" class="enlace js-compartir" data-url="${compartir}" data-titulo="${nombre} · Las Palmeras de Huaral">${icono("compartir")}Compartir</button>
       <a class="enlace" href="${sitio.mapsUrl}" target="_blank" rel="noopener">${icono("llegar")}Cómo llegar</a>
     </div>
-    <p class="pequeno">Según el plano del ${fecha}; la disponibilidad se confirma al separar. Precios sujetos a disponibilidad.</p>`;
+    <p class="pequeno">Precio y disponibilidad según el plano del ${fecha}; se confirman al separar.</p>`;
 }
 
 function escapar(t: string): string {

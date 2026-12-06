@@ -40,7 +40,11 @@ los mapas web): por eso se limita a los dominios del sitio (referrers) y solo al
 (`vite.config.ts` ya acepta los nombres `*.trycloudflare.com`).
 
 ## Despliegue
-- Render, sitio estático (`render.yaml`): `npm ci && npm run build` → `dist/`. Node 24 (`.node-version`).
+- Sitio estático: `npm ci && npm run build` → `dist/`. Node 24 (`.node-version`). Plataforma por decidir: Cloudflare (recomendado) o Render (`render.yaml`).
+- Variables al construir:
+  - `SITIO_URL` (ej. `https://lotes.albainversiones.pe`): dirección canónica, vista previa al compartir con la imagen `compartir.jpg` (1200 × 630), `robots.txt` y `sitemap.xml`. Sin ella, esas etiquetas se quitan.
+  - `VITE_ESRI_KEY`: la clave del satélite (en local va en `.env.local`; en la plataforma, como variable secreta).
+- `public/compartir.jpg` es una captura de la portada: se rehace si cambian los precios "desde" o el diseño.
 - UptimeRobot vigila la página principal.
 
 ## Estructura

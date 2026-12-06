@@ -20,6 +20,7 @@ maplibregl.setWorkerUrl(urlWorker);
 export const COLOR = {
   libre: "#22c55e",
   elegido: "#0e9f47",
+  elegidoOcupado: "#9aa3a0",   // un lote no disponible elegido sigue gris (más oscuro): verde haría creer que está libre
   ocupado: "#c9cfcc",
   calle: "#8f8b84",
   vereda: "#ebe6dc",
@@ -116,14 +117,14 @@ export class Mapa {
           {
             id: "lotes-relleno", type: "fill", source: "lotes",
             paint: {
-              "fill-color": ["case", estado("elegido"), COLOR.elegido, esLibre, COLOR.libre, COLOR.ocupado],
+              "fill-color": ["case", estado("elegido"), ["case", esLibre, COLOR.elegido, COLOR.elegidoOcupado], esLibre, COLOR.libre, COLOR.ocupado],
               "fill-opacity": ["case", estado("elegido"), 1, estado("hover"), 0.8, estado("apagado"), 0.35, 1],
             },
           },
           {
             id: "lotes-borde", type: "line", source: "lotes",
             paint: {
-              "line-color": ["case", estado("elegido"), "#062b16", "rgba(255,255,255,0.85)"],
+              "line-color": ["case", estado("elegido"), ["case", esLibre, "#062b16", "#3d4543"], "rgba(255,255,255,0.85)"],
               "line-width": ["interpolate", ["linear"], ["zoom"], 15, ["case", estado("elegido"), 2, 0.3],
                 17, ["case", estado("elegido"), 3, 0.8], 19, ["case", estado("elegido"), 3.5, 1.6]],
             },

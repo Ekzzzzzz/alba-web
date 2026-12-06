@@ -3,14 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Las Palmeras de Huaral · Lotes disponibles · Alba Inversiones</title>
-    <meta name="description" content="Elige tu lote en Las Palmeras de Huaral sobre el mapa real del proyecto: disponibilidad, precio al contado y en cuotas, y tu visita guiada del domingo." />
+    <title>Las Palmeras de Huaral · Lotes desde 120 m² en Huaral · Alba Inversiones</title>
+    <meta name="description" content="Elige tu lote en Las Palmeras de Huaral sobre el mapa del proyecto: lotes disponibles desde 120 m², precio al contado y en cuotas, y visita guiada los domingos con recojo en la Panamericana Norte." />
     <meta name="theme-color" content="#0f2a29" />
-    <meta property="og:title" content="Las Palmeras de Huaral · Elige tu lote en el mapa" />
-    <meta property="og:description" content="Lotes de 120 m² en Huaral. Mira la disponibilidad real, cotiza y agenda tu visita." />
+    <!-- %SITIO% es la dirección del sitio publicado (variable SITIO_URL al construir; ver vite.config.ts) -->
+    <link rel="canonical" href="%SITIO%/" />
+    <meta property="og:url" content="%SITIO%/" />
+    <meta property="og:site_name" content="Alba Inversiones" />
+    <meta property="og:locale" content="es_PE" />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/media/avance-obra.jpg" />
+    <meta property="og:title" content="Las Palmeras de Huaral · Elige tu lote en el mapa" />
+    <meta property="og:description" content="Lotes desde 120 m² en Huaral. Mira cuáles quedan, cuánto cuestan al contado o en cuotas, y agenda tu visita." />
+    <meta property="og:image" content="%SITIO%/compartir.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Mapa 3D de Las Palmeras de Huaral con los lotes disponibles en verde" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
     <header class="cabecera">
@@ -90,17 +100,17 @@
         <h2>Conoce tu lote antes de decidir</h2>
         <div class="tarjetas">
           <article class="tarjeta">
-            <span class="icono">🚐</span>
+            <span class="icono" aria-hidden="true"><svg class="icono-svg" viewBox="0 0 24 24"><path d="M2.5 6.5h11.5l4 4h3.5v6h-2"/><path d="M2.5 6.5v10h2"/><path d="M9 16.5h6"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M14 6.5v4h4"/></svg></span>
             <h3>Te recogemos</h3>
             <p>En cualquier paradero de la Panamericana Norte, desde Megaplaza hasta Fundición. El sábado te confirmamos la hora exacta.</p>
           </article>
           <article class="tarjeta">
-            <span class="icono">☕</span>
+            <span class="icono" aria-hidden="true"><svg class="icono-svg" viewBox="0 0 24 24"><path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 2.5c-.6.8-.6 1.7 0 2.5M12 2.5c-.6.8-.6 1.7 0 2.5"/></svg></span>
             <h3>Desayuno incluido</h3>
-            <p>Llegamos al proyecto entre 10:00 y 10:30 a. m. Vuelves a eso de las 12:00 o a las 3–4 p. m.</p>
+            <p>Llegamos al proyecto entre 10:00 y <span class="junto">10:30 a. m.</span> Vuelves a eso de las 12:00 o a las <span class="junto">3–4 p. m.</span></p>
           </article>
           <article class="tarjeta">
-            <span class="icono">📋</span>
+            <span class="icono" aria-hidden="true"><svg class="icono-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg></span>
             <h3>Plano y documentos</h3>
             <p>Ves tu lote en persona, con el plano actualizado y los documentos del proyecto.</p>
           </article>
@@ -138,6 +148,7 @@
       <p class="pequeno">Esta página no guarda tus datos: las consultas se hacen por WhatsApp. Los precios son referenciales y están sujetos a disponibilidad.</p>
     </footer>
 
+    <noscript><p class="sin-js">Para ver el mapa de lotes, activa JavaScript o escríbenos por WhatsApp al +51 963 742 904.</p></noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

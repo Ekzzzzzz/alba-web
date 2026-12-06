@@ -1,7 +1,7 @@
 import "./estilos.css";
 import sitioJson from "../config/sitio.json";
-import { enlaceWhatsapp, fechaCorta, idDeBusqueda, soles } from "./formato";
-import { abrirCotizacion, htmlPanel, planMasLargo, type Modo } from "./panel";
+import { enlaceWhatsapp, fechaCorta, idsDeBusqueda, soles } from "./formato";
+import { abrirCotizacion, htmlPanel, icono, nombreLote, planMasLargo, type Modo } from "./panel";
 import type { Datos, Lote, Sitio } from "./tipos";
 
 const sitio = sitioJson as Sitio;
@@ -52,7 +52,7 @@ async function iniciar(): Promise<void> {
     ${desde ? `<li>desde <b>${soles(desde)}</b> al contado</li>` : ""}
     ${cuotas.length ? `<li>cuotas desde <b>${soles(Math.min(...cuotas))}</b> al mes</li>` : ""}`;
   $("plano-fecha").textContent = `Plano del ${fecha} · se actualiza a diario`;
-  $("aviso").textContent = `Disponibilidad según el plano del ${fecha}; se confirma al separar. Precios sujetos a disponibilidad.`;
+  $("aviso").textContent = `Disponibilidad y precios según el plano del ${fecha}; se confirman al separar.`;
   $("conteos").innerHTML = `
     <li><span class="punto libre"></span>Disponibles<b>${datos.conteo.libre}</b></li>
     <li><span class="punto ocupado"></span>No disponibles<b>${datos.conteo["no-disponible"]}</b></li>`;
@@ -123,8 +123,13 @@ async function iniciar(): Promise<void> {
       const url = c.dataset.url ?? location.href;
       if (navigator.share) await navigator.share({ title: c.dataset.titulo, url }).catch(() => undefined);
       else {
-        await navigator.clipboard.writeText(url);
-        c.textContent = "✅ Enlace copiado";
+        // sin HTTPS el portapapeles no está disponible: entonces se muestra el enlace para copiarlo a mano
+        const copiado = await navigator.clipboard?.writeText(url).then(() => true, () => false);
+        if (copiado) {
+          const antes = c.innerHTML;
+          c.innerHTML = `${icono("compartir")}Enlace copiado`;
+          setTimeout(() => (c.innerHTML = antes), 2200);
+        } else window.prompt("Copia este enlace:", url);
       }
     }
   });
@@ -192,11 +197,13 @@ async function iniciar(): Promise<void> {
   // --- búsqueda ---
   const buscar = $<HTMLInputElement>("buscar");
   buscar.addEventListener("change", () => {
-    const id = idDeBusqueda(buscar.value);
-    const l = id ? datos.lotes.find((x) => x.id === id) : undefined;
-    buscar.setCustomValidity(l ? "" : "No encontramos ese lote en el plano");
+    const hallados = idsDeBusqueda(buscar.value).map((id) => datos.lotes.find((x) => x.id === id)).filter((x): x is Lote => !!x);
+    const [l] = hallados;
+    buscar.setCustomValidity(
+      hallados.length > 1 ? `¿${hallados.map(nombreLote).join(" o ")}? Escríbelo con un espacio: "${hallados.map((x) => `${x.mz} ${x.lote}`).join('" o "')}".`
+      : l ? "" : "No encontramos ese lote en el plano. Prueba así: Mz Z lote 7");
     buscar.reportValidity();
-    if (l) abrir(l);
+    if (l && hallados.length === 1) abrir(l);
   });
 
   // --- controles del mapa ---

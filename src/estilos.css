@@ -200,7 +200,7 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
 .seccion h2 { font-size: clamp(1.8rem, 4vw, 2.6rem); }
 .tarjetas { display: grid; gap: 0.9rem; margin: 1.5rem 0; }
 .tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: var(--radio); padding: 1.3rem; }
-.tarjeta .icono { font-size: 1.6rem; }
+.tarjeta .icono { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #e8f7ec; color: var(--verde-oscuro); font-size: 1.35rem; }
 .tarjeta h3 { margin-top: 0.4rem; }
 .tarjeta p { margin: 0; color: var(--suave); line-height: 1.5; }
 .nota { color: var(--suave); }
@@ -258,3 +258,5 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
   }
   .precio-grande { font-size: 1.75rem; }
 }
+.sin-js { padding: 2rem 1.2rem; text-align: center; font-weight: 600; }
+.junto { white-space: nowrap; }
