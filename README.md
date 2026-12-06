@@ -45,6 +45,11 @@ los mapas web): por eso se limita a los dominios del sitio (referrers) y solo al
   - `SITIO_URL` (ej. `https://lotes.albainversiones.pe`): dirección canónica, vista previa al compartir con la imagen `compartir.jpg` (1200 × 630), `robots.txt` y `sitemap.xml`. Sin ella, esas etiquetas se quitan.
   - `VITE_ESRI_KEY`: la clave del satélite (en local va en `.env.local`; en la plataforma, como variable secreta).
 - `public/compartir.jpg` es una captura de la portada: se rehace si cambian los precios "desde" o el diseño.
+- **Fichas de los lotes para WhatsApp** (`public/fichas/<id>.jpg`, 1200 × 630, unos 70 KB cada una):
+  - "Agendar visita" y "Compartir" mandan el enlace propio del lote (`/lote/Z-7/`), y WhatsApp lo muestra como una tarjeta con el plano y el lote resaltado;
+  - las páginas `/lote/<id>/` se crean solas al construir (`vite.config.ts`) y llevan a la persona al mapa con el lote abierto;
+  - las fichas no llevan precio ni estado, así que solo se rehacen si cambia el catastro: `python3 -I scripts/fichas_lotes.py` (pide Pillow y Noto Sans; tarda unos 4 min);
+  - la prueba de datos avisa si falta alguna.
 - UptimeRobot vigila la página principal.
 
 ## Estructura

@@ -97,6 +97,11 @@ for f in m["features"]:
 prueba("la maqueta tiene manzanas, 6 parques, óvalo, calles con nombre y el pórtico",
        capas.get("manzana", 0) >= 34 and capas.get("parque") == 6 and capas.get("ovalo-cesped") == 1
        and capas.get("calle", 0) > 30 and capas.get("portico", 0) > 5)
+fichas = RAIZ / "public" / "fichas"
+indice = json.loads((fichas / "indice.json").read_text()) if (fichas / "indice.json").exists() else {"ids": []}
+sin_ficha = sorted(set(ids) - set(indice["ids"]))
+prueba(f"cada lote tiene su ficha para WhatsApp ({len(sin_ficha)} sin ficha: python3 -I scripts/fichas_lotes.py)", not sin_ficha)
+prueba("el índice de fichas coincide con las imágenes", sorted(indice["ids"]) == sorted(f.stem for f in fichas.glob("*.jpg")))
 excel = g.EXCEL
 if excel.exists():
     lista = {f"{r['mz']}-{r['lote']}": r for r in g.leer_excel(excel)}

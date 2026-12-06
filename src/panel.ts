@@ -20,6 +20,11 @@ export function nombreLote(l: Lote): string {
   return `Mz ${l.mz} · Lote ${l.lote}`;
 }
 
+/** Enlace propio del lote: en WhatsApp se ve como una tarjeta con el plano y el lote resaltado (ver vite.config.ts) */
+export function enlaceLote(l: Lote): string {
+  return `${location.origin}/lote/${l.id}/`;
+}
+
 function n(v: number): string {
   return Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, "");
 }
@@ -66,10 +71,13 @@ export function htmlPanel(l: Lote, datos: Datos, sitio: Sitio, modo: Modo = { ti
       <div class="botones">${boton(`${icono("chat")}Pedir un lote parecido`, enlaceWhatsapp(sitio, msg), "boton-principal")}</div>
       <p class="pequeno">Según el plano del ${fecha}.</p>`;
   }
-  const visita = `Hola, vi en la web Las Palmeras de Huaral el ${nombre} (${n(l.m2)} m²${l.precio ? `, ${soles(l.precio)} al contado` : ""}). Quiero agendar una visita para verlo.`;
-  const consulta = `Hola, me interesa el ${nombre} de Las Palmeras de Huaral. ¿Cuál es su precio y qué planes en cuotas tienen?`;
-  const compartir = `${location.origin}${location.pathname}#lote=${l.id}`;
   const plan = modo.tipo === "cuotas" ? planDe(l, modo.meses) : undefined;
+  const compartir = enlaceLote(l);
+  // el mensaje va ordenado y con el enlace al final: WhatsApp lo convierte en la tarjeta del lote
+  const ficha = `${nombre} · ${n(l.m2)} m²${l.frente && l.fondo ? ` (${medidas(l)})` : ""}`;
+  const condicion = plan ? `Inicial de ${soles(plan[1])} + ${plan[0]} cuotas de ${soles(plan[2])}` : l.precio ? `${soles(l.precio)} al contado` : "";
+  const visita = `Hola, quiero agendar una visita a Las Palmeras de Huaral para conocer este lote:\n\n${ficha}${condicion ? `\n${condicion}` : ""}\n\n${compartir}`;
+  const consulta = `Hola, me interesa este lote de Las Palmeras de Huaral. ¿Cuál es su precio y qué planes en cuotas tienen?\n\n${ficha}\n\n${compartir}`;
   let precio: string;
   let desglose: string;
   if (!l.precio) {
@@ -116,6 +124,12 @@ export function htmlPanel(l: Lote, datos: Datos, sitio: Sitio, modo: Modo = { ti
     <p class="pequeno">Precio y disponibilidad según el plano del ${fecha}; se confirman al separar.</p>`;
 }
 
+/** "51963742904" → "+51 963 742 904" */
+function telefono(numero: string): string {
+  const d = numero.replace(/\D/g, "");
+  return d.length === 11 && d.startsWith("51") ? `+51 ${d.slice(2, 5)} ${d.slice(5, 8)} ${d.slice(8)}` : `+${d}`;
+}
+
 function escapar(t: string): string {
   return t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 }
@@ -139,14 +153,17 @@ export function abrirCotizacion(l: Lote, datos: Datos, sitio: Sitio, modo: Modo)
   h1{font-size:22px;margin:24px 0 4px}table{width:100%;border-collapse:collapse;margin:16px 0}
   td{padding:10px 8px;border-bottom:1px solid #e3e8e6}td:first-child{color:#5b6b6a;width:40%}
   .nota{background:#f6f7f4;border-radius:10px;padding:12px 14px;font-size:14px}small{color:#5b6b6a}
+  .ficha{display:block;width:100%;height:auto;border-radius:12px;margin:18px 0 4px;border:1px solid #e3e8e6}
+  @media print{.ficha{break-inside:avoid}}
   button{font:inherit;font-weight:700;padding:10px 18px;border-radius:10px;border:0;background:#0f2a29;color:#fff;cursor:pointer}
   @media print{button{display:none}}</style></head><body>
   <header><img src="${location.origin}/marca/alba.png" alt="Alba Inversiones" height="64"><small>${hoy}</small></header>
   <h1>Cotización · Las Palmeras de Huaral</h1><small>Antigua Panamericana Norte Km 6.5, Huaral · Proyecto de Urbanikawsay</small>
+  <a href="${enlaceLote(l)}"><img class="ficha" src="${location.origin}/fichas/${encodeURIComponent(l.id)}.jpg" alt="Ubicación del ${escapar(nombreLote(l))} en el plano" onerror="this.remove()"></a>
   <table>${filas.map(([k, v]) => `<tr><td>${k}</td><td><b>${escapar(v)}</b></td></tr>`).join("")}</table>
   <p class="nota">Esta cotización es válida hasta que el lote se reserve o se venda. La disponibilidad se confirma con la empresa antes de separar.
-  Disponibilidad según el plano del ${fechaCorta(datos.plano_fecha)}.</p>
-  <p><small>Alba Inversiones · asesoría inmobiliaria${sitio.whatsapp ? ` · WhatsApp +${escapar(sitio.whatsapp)}` : ""}</small></p>
+  Precio y disponibilidad según el plano del ${fechaCorta(datos.plano_fecha)}.</p>
+  <p><small>Alba Inversiones · asesoría inmobiliaria${sitio.whatsapp ? ` · WhatsApp ${escapar(telefono(sitio.whatsapp))}` : ""}</small></p>
   <button onclick="print()">Guardar como PDF</button></body></html>`);
   w.document.close();
 }

@@ -241,7 +241,10 @@ async function iniciar(): Promise<void> {
   });
 
   // --- enlace directo (#lote=F-3) o portada con el dron virtual ---
-  const inicial = location.hash.match(/lote=([A-Z0-9]+-\d+)/i)?.[1]?.toUpperCase();
+  // enlace directo: /#lote=F-3, o /lote/F-3/ si el sitio sirvió la página principal en esa dirección
+  const porRuta = location.pathname.match(/^\/lote\/([A-Z0-9]+-\d+)\/?$/i)?.[1];
+  if (porRuta) history.replaceState(null, "", `/#lote=${porRuta.toUpperCase()}`);
+  const inicial = (porRuta ?? location.hash.match(/lote=([A-Z0-9]+-\d+)/i)?.[1])?.toUpperCase();
   const l = inicial ? datos.lotes.find((x) => x.id === inicial) : undefined;
   if (l) abrir(l);
   else void mapa.orbitar();
