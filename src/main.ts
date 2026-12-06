@@ -52,8 +52,7 @@ async function iniciar(): Promise<void> {
   $("aviso").textContent = `Disponibilidad según el plano del ${fecha}; se confirma al separar. Precios sujetos a disponibilidad.`;
   $("conteos").innerHTML = `
     <li><span class="punto libre"></span>Disponibles<b>${datos.conteo.libre}</b></li>
-    <li><span class="punto separado"></span>Separados<b>${datos.conteo.separado}</b></li>
-    <li><span class="punto vendido"></span>Vendidos<b>${datos.conteo.vendido}</b></li>`;
+    <li><span class="punto vendido"></span>No disponibles<b>${datos.conteo.vendido + datos.conteo.separado}</b></li>`;
 
   // --- el mapa (MapLibre se carga aparte) ---
   const { Mapa } = await import("./mapa");

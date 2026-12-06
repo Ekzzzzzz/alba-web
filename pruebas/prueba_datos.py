@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 "planes": [{"meses": 12, "total": 26000, "inicial": 5000, "cuota": 1750}]},
         "A2-1": {"ubicacion": "ESQ / AV. CAMELIA", "m2": 120.0, "contado": 30000, "planes": []}}}))
     correr = lambda: subprocess.run([sys.executable, "-I", str(RAIZ / "scripts/generar_datos.py"), "--vigente", str(vig),
-                                     "--salida", str(salida), "--sin-imagen"], capture_output=True, text=True)
+                                     "--salida", str(salida), "--sin-imagen", "--solo-urbania"], capture_output=True, text=True)
     r = correr()
     prueba("el generador termina bien", r.returncode == 0)
     texto = (salida / "datos" / "lotes.json").read_text()

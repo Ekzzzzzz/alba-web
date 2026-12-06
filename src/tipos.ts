@@ -14,6 +14,9 @@ export interface Lote {
   /** Precio al contado de mostrador (el único que se publica) */
   precio?: number;
   plan48?: boolean;
+  frente?: number;
+  fondo?: number;
+  medidas_exactas?: boolean;
   /** Polígono del lote: 4 esquinas [lon, lat] */
   poly?: number[][];
   /** Centro del lote [lon, lat] */

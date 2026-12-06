@@ -4,6 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import urlWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import mapasJson from "../config/mapas.json";
 import { soles } from "./formato";
+import { nombreLote } from "./panel";
 import type { Datos, Lote } from "./tipos";
 
 interface ConfigMapas {
@@ -152,10 +153,10 @@ export class Mapa {
   }
 
   private etiqueta(l: Lote): string {
-    const partes = [`<b>Mz ${l.mz} · Lote ${l.lote}</b>`];
-    if (l.m2) partes.push(`${l.m2} m²`);
-    if (l.estado === "libre" && l.precio) partes.push(soles(l.precio));
-    else if (l.estado !== "libre") partes.push(l.estado === "vendido" ? "Vendido" : "Separado");
+    const partes = [`<b>${nombreLote(l)}</b>`];
+    if (l.frente && l.fondo) partes.push(`${l.frente} × ${l.fondo} m`);
+    if (l.estado === "libre") partes.push(l.precio ? soles(l.precio) : "Precio a consultar");
+    else partes.push("No disponible");
     return partes.join(" · ");
   }
 

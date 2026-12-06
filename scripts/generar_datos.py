@@ -29,7 +29,10 @@ from PIL import Image, ImageChops
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parent
 MOSTRADOR_EXTRA = int(os.environ.get("MOSTRADOR_EXTRA", "2000"))
-PLAN_48 = set()            # lotes con inicial de S/ 3 000 y 48 cuotas (los de NOVA se suman cuando se midan)
+# Lotes de NOVA con inicial de S/ 3 000 y 48 cuotas (base de conocimiento, 14-nov): A-16 a 19, I-21 a 28, I-30 a 38, S-1 a 4
+PLAN_48 = {f"A-{n}" for n in range(16, 20)} | {f"I-{n}" for n in list(range(21, 29)) + list(range(30, 39))} | {f"S-{n}" for n in range(1, 5)}
+LISTA_PLAN_48 = 26000      # contado de lista de esos lotes (3 000 + 12 × 1 917); al público va + MOSTRADOR_EXTRA
+PLANO_JSON = AQUI / "leer_plano" / "lotes-plano.json"
 ANCHO_RENDER = 5000        # las cajas están medidas sobre el plano renderizado a 5000 px
 MAPA = (0, 440, 4560, 3030)  # zona de lotes dentro del plano (lo demás es leyenda y rótulo)
 BORRAR = [(3080, 440, 4560, 820), (4140, 820, 4560, 1660), (0, 440, 960, 830)]
@@ -123,6 +126,41 @@ def armar_lotes(estado, libres, cajas, escala):
     return salida
 
 
+def armar_lotes_plano(plano, libres, escala):
+    """Todos los lotes del PDF (leer_plano/): blanco = disponible; rojo, amarillo y verde = no disponible (gris)."""
+    dx, dy, f = escala
+    salida, sin_nombre = [], 0
+    for x in plano["lotes"]:
+        xs = [p[0] for p in x["esq"]]; ys = [p[1] for p in x["esq"]]
+        cx, cy = sum(xs) / 4, sum(ys) / 4
+        if any(b0 <= cx <= b2 and b1 <= cy <= b3 for b0, b1, b2, b3 in BORRAR):
+            continue   # celdas del recuadro de ubicación o de las fotos: no son lotes
+        if x["id"] and not x["por_confirmar"]:
+            lid, nombre = x["id"], str(x["num"])
+        else:
+            sin_nombre += 1; lid, nombre = f"{x['mz']}-x{sin_nombre}", ""
+        libre = x["estado_pdf"] == "libre"
+        item = {"id": lid, "mz": x["mz"], "lote": nombre, "estado": "libre" if libre else "vendido", "zona": zona_de(lid),
+                "caja": [round((min(xs) - dx) * f, 1), round((min(ys) - dy) * f, 1), round((max(xs) - min(xs)) * f, 1),
+                         round((max(ys) - min(ys)) * f, 1)],
+                "m2": x["area"], "frente": x["frente"], "fondo": x["fondo"], "medidas_exactas": x["exactas"]}
+        if GEO:
+            item["poly"] = [GEO(px, py) for px, py in x["esq"]]
+            item["c"] = GEO(sum(xs) / 4, sum(ys) / 4)
+        if libre:
+            datos = libres.get(lid, {})
+            if datos.get("contado"):
+                item["precio"] = int(datos["contado"]) + MOSTRADOR_EXTRA
+                item["tipo"] = tipo_de(datos.get("ubicacion", ""))
+                item["ubicacion"] = datos.get("ubicacion", "").title().replace("Esq /", "Esquina /")
+            elif lid in PLAN_48:
+                item["precio"] = LISTA_PLAN_48 + MOSTRADOR_EXTRA
+                item["tipo"] = "Calle"
+            item["plan48"] = lid in PLAN_48
+        salida.append(item)
+    return salida
+
+
 def imagen_base(pdf, destino):
     """El plano oficial en gris claro (los colores los pone la web). → (ancho, alto)."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -155,6 +193,7 @@ def main():
     ap.add_argument("--planos", default=str(Path.home() / "Alba Inversiones/Planos"))
     ap.add_argument("--salida", default=str(RAIZ / "public"))
     ap.add_argument("--sin-imagen", action="store_true", help="no regenerar plano.webp (pruebas)")
+    ap.add_argument("--solo-urbania", action="store_true", help="solo los 170 lotes de Urbania (cajas), sin leer_plano")
     a = ap.parse_args()
     vig, salida = Path(a.vigente), Path(a.salida)
     estado = json.loads((vig / "estado.json").read_text())
@@ -168,7 +207,10 @@ def main():
         ancho, alto, f = imagen_base(Path(a.planos) / estado["plano"], salida / "plano.webp")
     global GEO
     GEO, rumbo = georreferencia()
-    lotes = armar_lotes(estado, libres, cajas, (MAPA[0], MAPA[1], f))
+    if PLANO_JSON.exists() and not a.solo_urbania:
+        lotes = armar_lotes_plano(json.loads(PLANO_JSON.read_text()), libres, (MAPA[0], MAPA[1], f))
+    else:
+        lotes = armar_lotes(estado, libres, cajas, (MAPA[0], MAPA[1], f))
     x0, y0, x1, y1 = MAPA
     geo = {"plano": [GEO(x0, y0), GEO(x1, y0), GEO(x1, y1), GEO(x0, y1)], "rumbo": round(rumbo, 1),
            "centro": GEO(*json.loads((AQUI / "geo" / "georef.json").read_text())["ancla_px"])}

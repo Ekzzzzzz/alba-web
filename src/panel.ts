@@ -1,7 +1,17 @@
 import { enlaceWhatsapp, fechaCorta, soles } from "./formato";
 import type { Datos, Lote, Sitio } from "./tipos";
 
-const NOMBRE_ESTADO = { libre: "Disponible", separado: "Separado", vendido: "Vendido" } as const;
+const NOMBRE_ESTADO = { libre: "Disponible", separado: "No disponible", vendido: "No disponible" } as const;
+
+export function nombreLote(l: Lote): string {
+  return l.lote ? `Mz ${l.mz} · Lote ${l.lote}` : `Mz ${l.mz} · lote por confirmar`;
+}
+
+function medidas(l: Lote): string {
+  if (!l.frente || !l.fondo) return "";
+  const n = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace(/0$/, ""));
+  return `${n(l.frente)} × ${n(l.fondo)} m${l.medidas_exactas ? "" : " aprox."}`;
+}
 
 function boton(texto: string, href: string | null, clase: string): string {
   if (!href) return `<span class="boton ${clase} desactivado" title="Falta el número de WhatsApp en config/sitio.json">${texto}</span>`;
@@ -11,7 +21,7 @@ function boton(texto: string, href: string | null, clase: string): string {
 /** La tarjeta del lote (como en el video de Las Lagunas): precio, contado o cuotas, desglose y acciones */
 export function htmlPanel(l: Lote, datos: Datos, sitio: Sitio, modo: "contado" | "cuotas" = "contado"): string {
   const fecha = fechaCorta(datos.plano_fecha);
-  const nombre = `Mz ${l.mz} · Lote ${l.lote}`;
+  const nombre = nombreLote(l);
   const cab = `
     <button type="button" class="cerrar" aria-label="Cerrar">×</button>
     <div class="tarjeta-cabeza">
@@ -20,17 +30,16 @@ export function htmlPanel(l: Lote, datos: Datos, sitio: Sitio, modo: "contado" |
     </div>
     ${l.zona ? `<p class="lugar-lote">📍 Zona ${l.zona}${l.ubicacion ? ` · frente a ${l.ubicacion}` : ""}</p>` : ""}`;
   if (l.estado !== "libre") {
-    const msg = `Hola, vi en la web que el lote ${l.id} de Las Palmeras está ${l.estado}. ¿Qué lotes parecidos tienen libres?`;
+    const msg = `Hola, vi en la web Las Palmeras de Huaral (${nombreLote(l)}, no disponible). ¿Qué lotes parecidos tienen libres?`;
     return `${cab}
-      <p class="texto-estado">${l.estado === "vendido" ? "Este lote ya tiene dueño." : "Este lote ya está separado por otra persona."}
-      Mira los lotes verdes cercanos o pídenos uno parecido.</p>
+      <p class="texto-estado">Este lote ya no está disponible. Mira los lotes verdes cercanos o pídenos uno parecido.</p>
       <div class="botones">${boton("💬 Pedir uno parecido", enlaceWhatsapp(sitio, msg), "boton-principal")}</div>
       <p class="pequeno">Según el plano del ${fecha}.</p>`;
   }
   const p = sitio.plan48;
   const porM2 = l.precio && l.m2 ? l.precio / l.m2 : null;
-  const visita = `Hola, vi en la web el lote ${l.id} de Las Palmeras (${l.tipo ?? "lote"}, ${l.m2 ?? 120} m²). Quiero agendar una visita para verlo.`;
-  const plan = `Hola, me interesa el lote ${l.id} de Las Palmeras. ¿Qué planes en cuotas tienen para ese lote?`;
+  const visita = `Hola, vi en la web Las Palmeras de Huaral: ${nombreLote(l)} (${medidas(l) || `${l.m2 ?? 120} m²`}). Quiero agendar una visita para verlo.`;
+  const plan = `Hola, me interesa ${nombreLote(l)} de Las Palmeras de Huaral. ¿Cuál es su precio y qué planes en cuotas tienen?`;
   const compartir = `${location.origin}${location.pathname}#lote=${l.id}`;
   const desglose = modo === "cuotas" && l.plan48
     ? `<ul class="desglose">
@@ -45,14 +54,15 @@ export function htmlPanel(l: Lote, datos: Datos, sitio: Sitio, modo: "contado" |
       : `<ul class="desglose">
            <li><span>Separación (en la visita)</span><b>${soles(sitio.separacion)}</b></li>
            <li class="total"><span>Precio al contado</span><b>${l.precio ? soles(l.precio) : "Consultar"}</b></li>
-         </ul>`;
+         </ul>
+         ${l.precio ? "" : `<div class="botones">${boton("💬 Pedir precio de este lote", enlaceWhatsapp(sitio, plan), "boton-secundario")}</div>`}`;
   return `${cab}
     <div class="cifras-lote">
-      <div><span>Área</span><b>${l.m2 ?? 120} m²</b></div>
-      <div><span>Tipo</span><b>${l.tipo ?? "Lote"}</b></div>
-      ${porM2 ? `<div><span>Precio por m²</span><b>${soles(porM2)}</b></div>` : ""}
+      <div><span>Área</span><b>${Math.round(l.m2 ?? 120)} m²</b></div>
+      <div><span>Medidas</span><b>${medidas(l) || "—"}</b></div>
+      ${porM2 ? `<div><span>Precio por m²</span><b>${soles(porM2)}</b></div>` : `<div><span>Tipo</span><b>${l.tipo ?? "Lote"}</b></div>`}
     </div>
-    <p class="precio-grande">${modo === "cuotas" && l.plan48 ? `${soles(p.cuota)}<small> al mes</small>` : l.precio ? soles(l.precio) : ""}</p>
+    <p class="precio-grande">${modo === "cuotas" && l.plan48 ? `${soles(p.cuota)}<small> al mes</small>` : l.precio ? soles(l.precio) : `<small>Precio a consultar</small>`}</p>
     <div class="pestanas" role="tablist">
       <button type="button" role="tab" class="pestana" data-modo="contado" aria-selected="${modo === "contado"}">Al contado</button>
       <button type="button" role="tab" class="pestana" data-modo="cuotas" aria-selected="${modo === "cuotas"}">En cuotas</button>
@@ -74,7 +84,7 @@ export function abrirCotizacion(l: Lote, datos: Datos, sitio: Sitio, modo: strin
   const hoy = new Date().toLocaleDateString("es-PE", { day: "numeric", month: "long", year: "numeric" });
   const p = sitio.plan48;
   const filas = [
-    ["Lote", `Mz ${l.mz} · Lote ${l.lote}`], ["Área", `${l.m2 ?? 120} m²`], ["Tipo", l.tipo ?? "—"],
+    ["Lote", nombreLote(l)], ["Área", `${Math.round(l.m2 ?? 120)} m²`], ["Medidas (frente × fondo)", medidas(l) || "—"], ["Tipo", l.tipo ?? "—"],
     ["Zona", l.zona || "—"], ["Precio al contado", l.precio ? soles(l.precio) : "Consultar"],
     ...(modo === "cuotas" && l.plan48 ? [["Plan en cuotas", `Inicial ${soles(p.inicial)} + ${p.cuotas} cuotas de ${soles(p.cuota)} (total ${soles(p.total)})`]] : []),
     ["Separación", `${soles(sitio.separacion)} el día de la visita`],
