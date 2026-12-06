@@ -64,14 +64,20 @@ async function iniciar(): Promise<void> {
   let elegido: Lote | null = null;
   let modo: Modo = { tipo: "contado" };
   const mapa = new Mapa($("lienzo"), datos, maqueta, (l) => abrir(l));
+  if (import.meta.env.DEV) Object.assign(window, { __mapa: mapa });   // solo en desarrollo, para las pruebas del navegador
 
   const intro = $<HTMLElement>("intro");
   const boton3d = $<HTMLButtonElement>("modo-3d");
-  /** Sale de la portada (vista 2D). Devuelve cuándo terminó, para que otro vuelo no se cruce con este. */
-  function explorar(encuadrar = true): Promise<void> {
-    if (app.classList.contains("explorando")) return Promise.resolve();
+  /** Quita la portada (solo la pantalla: no mueve la cámara). Devuelve si estaba puesta. */
+  function quitarPortada(): boolean {
+    if (app.classList.contains("explorando")) return false;
     app.classList.add("explorando");
     intro.setAttribute("aria-hidden", "true");
+    return true;
+  }
+  /** Sale de la portada (vista 2D). Devuelve cuándo terminó, para que otro vuelo no se cruce con este. */
+  function explorar(encuadrar = true): Promise<void> {
+    if (!quitarPortada()) return Promise.resolve();
     mapa.detenerRecorrido();
     boton3d.setAttribute("aria-pressed", "false");
     return mapa.modo3d(false, encuadrar).then(() => { if (encuadrar) mapa.encuadrar(); });
@@ -200,10 +206,23 @@ async function iniciar(): Promise<void> {
   boton3d.addEventListener("click", () => {
     const on = boton3d.getAttribute("aria-pressed") !== "true";
     boton3d.setAttribute("aria-pressed", String(on));
-    void mapa.modo3d(on);
+    mapa.detenerRecorrido();
+    void mapa.modo3d(on).then(() => { if (mapa.lejos) mapa.encuadrar(); });
   });
-  $("recorrido").addEventListener("click", () => {
-    explorar();
+  // Recorrido: funciona igual con el 3D prendido o apagado (lo prende); tocarlo de nuevo lo detiene
+  const botonRecorrido = $<HTMLButtonElement>("recorrido");
+  mapa.alCambiarRecorrido = (activo) => {
+    botonRecorrido.setAttribute("aria-pressed", String(activo));
+    botonRecorrido.textContent = activo ? "■ Detener" : "▶ Recorrido";
+  };
+  botonRecorrido.addEventListener("click", () => {
+    if (mapa.enRecorrido) {
+      mapa.detenerRecorrido();
+      if (mapa.lejos) mapa.encuadrar();   // detenido sobre el puerto: de vuelta al proyecto
+      return;
+    }
+    quitarPortada();
+    app.classList.remove("filtros-abiertos");
     boton3d.setAttribute("aria-pressed", "true");
     void mapa.recorrido();
   });

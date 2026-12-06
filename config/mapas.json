@@ -3,7 +3,9 @@
     "url": "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
     "maxzoom": 17,
     "atribucion": "Imágenes © Esri, Maxar, Earthstar Geographics",
-    "nota": "SOLO PARA EL PROTOTIPO LOCAL. Antes de publicar se cambia por un proveedor con licencia comercial (cuenta y clave propias)."
+    "nota": "Sin clave: el servicio público de Esri, SOLO PARA EL PROTOTIPO LOCAL. Con la clave de ArcGIS Location Platform en .env.local (VITE_ESRI_KEY, nunca en git) se usa url_con_clave, con licencia comercial (2 M mosaicos gratis al mes). ⚠️ url_con_clave y el zoom máximo se verifican con la clave real.",
+    "url_con_clave": "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    "atribucion_con_clave": "Powered by Esri · Imágenes © Esri, Maxar, Earthstar Geographics"
   },
   "relieve": {
     "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
@@ -11,7 +13,17 @@
     "atribucion": "Relieve: Terrain Tiles (Mapzen, AWS Open Data)"
   },
   "lugares": [
-    { "nombre": "Puerto de Chancay", "lat": -11.5922407, "lon": -77.2760411, "detalle": "Megapuerto · unos 20 min en auto" },
-    { "nombre": "Plaza de Armas de Huaral", "lat": -11.4954064, "lon": -77.2071757, "detalle": "Centro de Huaral" }
+    {
+      "nombre": "Puerto de Chancay",
+      "lat": -11.5922407,
+      "lon": -77.2760411,
+      "detalle": "Megapuerto · unos 20 min en auto"
+    },
+    {
+      "nombre": "Plaza de Armas de Huaral",
+      "lat": -11.4954064,
+      "lon": -77.2071757,
+      "detalle": "Centro de Huaral"
+    }
   ]
 }

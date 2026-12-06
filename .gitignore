@@ -3,3 +3,6 @@ dist/
 *.log
 .DS_Store
 __pycache__/
+# claves (la de Esri): nunca en git
+.env
+.env.*

@@ -29,8 +29,15 @@ npm run datos      # regenera los datos desde el plano vigente
 - `whatsapp`: el número del negocio con código de país (51…), sin espacios. **Sin él, los botones de WhatsApp quedan apagados.**
 - `mapsUrl`, `separacion` (S/ por separar el lote en la visita), `vanPrecio`.
 
-`config/mapas.json`: satélite, relieve y lugares cercanos. ⚠️ El satélite de Esri es **solo para el prototipo**
-(sin licencia comercial): antes de publicar va un proveedor con cuenta propia.
+`config/mapas.json`: satélite, relieve y lugares cercanos.
+
+**Satélite con licencia (ArcGIS Location Platform):** se crea un archivo `.env.local` (git lo ignora) con
+`VITE_ESRI_KEY=<la clave>`. Con la clave, el mapa usa `url_con_clave` y la atribución "Powered by Esri"; sin ella,
+el servicio público de Esri, que sirve **solo para probar en local**. La clave viaja dentro de la página (es normal en
+los mapas web): por eso se limita a los dominios del sitio (referrers) y solo al permiso de mapas base.
+
+**Prueba en el celular:** `npm run build && npx vite preview --port 4173` y un túnel de Cloudflare a ese puerto
+(`vite.config.ts` ya acepta los nombres `*.trycloudflare.com`).
 
 ## Despliegue
 - Render, sitio estático (`render.yaml`): `npm ci && npm run build` → `dist/`. Node 24 (`.node-version`).

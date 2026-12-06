@@ -9,7 +9,7 @@ import { objetos3d } from "./objetos3d";
 import type { Datos, Lote } from "./tipos";
 
 interface ConfigMapas {
-  satelite: { url: string; maxzoom: number; atribucion: string };
+  satelite: { url: string; url_con_clave: string; maxzoom: number; atribucion: string; atribucion_con_clave: string };
   relieve: { url: string; maxzoom: number; atribucion: string };
   lugares: { nombre: string; lat: number; lon: number; detalle: string }[];
 }
@@ -46,13 +46,24 @@ function km(a: [number, number], b: [number, number]): number {
  * óvalo y los 623 lotes, nítidos a cualquier zoom), con nombres de calles, manzanas y lotes. En 3D: relieve real,
  * veredas, palmeras, árboles, postes de luz y el pórtico de ingreso.
  */
+/** Satélite con licencia si hay clave de Esri (VITE_ESRI_KEY en .env.local, fuera de git); si no, el de prueba */
+const claveEsri = import.meta.env.VITE_ESRI_KEY as string | undefined;
+const satelite = claveEsri
+  ? { url: `${config.satelite.url_con_clave}?token=${encodeURIComponent(claveEsri)}`, atribucion: config.satelite.atribucion_con_clave }
+  : { url: config.satelite.url, atribucion: config.satelite.atribucion };
+
 export class Mapa {
   private mapa: MapaGL;
   private porId = new Map<string, Lote>();
   private hover: string | null = null;
   private elegido: string | null = null;
   private es3d = false;
-  private girando = false;
+  /** Turno de la cámara: cada animación (portada, recorrido, vuelo) toma uno nuevo y la anterior se detiene sola
+   *  al ver que ya no es su turno. Así nunca hay dos animaciones peleándose la cámara. */
+  private turno = 0;
+  private recorriendo = false;
+  /** Avisa cuándo empieza y termina el recorrido (para el estado del botón) */
+  alCambiarRecorrido: (activo: boolean) => void = () => {};
   private cargado = false;
   private pendiente: string | null = null;
   private listo: Promise<void>;
@@ -74,8 +85,8 @@ export class Mapa {
         version: 8,
         glyphs: `${location.origin}/fuentes/{fontstack}/{range}.pbf`,
         sources: {
-          satelite: { type: "raster", tiles: [config.satelite.url], tileSize: 256, maxzoom: config.satelite.maxzoom,
-                      attribution: config.satelite.atribucion },
+          satelite: { type: "raster", tiles: [satelite.url], tileSize: 256, maxzoom: config.satelite.maxzoom,
+                      attribution: satelite.atribucion },
           relieve: { type: "raster-dem", tiles: [config.relieve.url], tileSize: 256, maxzoom: config.relieve.maxzoom,
                      encoding: "terrarium", attribution: config.relieve.atribucion },
           maqueta: { type: "geojson", data: maqueta },
@@ -165,7 +176,7 @@ export class Mapa {
       this.cargado = true;
       this.lugares();
       if (this.pendiente) this.irA(this.pendiente);   // llegó con #lote=…: no se pisa con el encuadre inicial
-      else this.encuadrar(false);
+      else this.vistaGeneral(false);
       if (this.elegido) this.mapa.setFeatureState({ source: "lotes", id: this.elegido }, { elegido: true });
     });
 
@@ -194,7 +205,11 @@ export class Mapa {
       if (l) this.alTocar(l);
     });
     // cualquier gesto del usuario corta el recorrido automático
-    for (const ev of ["mousedown", "touchstart", "wheel"] as const) this.mapa.on(ev, () => (this.girando = false));
+    for (const ev of ["mousedown", "touchstart", "wheel"] as const) this.mapa.on(ev, () => this.cortar());
+    // también los botones propios del mapa (brújula, inclinación): si no, cortarían un tramo y el recorrido seguiría torcido
+    this.mapa.getContainer().addEventListener("pointerdown", (e) => {
+      if ((e.target as HTMLElement).closest(".maplibregl-ctrl")) this.cortar();
+    });
   }
 
   private geojson(): GeoJSON.FeatureCollection {
@@ -240,9 +255,22 @@ export class Mapa {
       : { top: 0, left: 0, bottom: 0, right: Math.min(400, Math.round(caja.clientWidth * 0.35)) };
   }
 
+  /** Detiene la animación en curso (portada o recorrido) y devuelve el turno nuevo */
+  private cortar(): number {
+    if (this.recorriendo) {
+      this.recorriendo = false;
+      this.alCambiarRecorrido(false);
+    }
+    return ++this.turno;
+  }
+
   /** Todo el proyecto a la vista, orientado como el plano oficial */
   encuadrar(animar = true): void {
-    this.girando = false;
+    this.cortar();
+    this.vistaGeneral(animar);
+  }
+
+  private vistaGeneral(animar: boolean): void {
     // cameraForBounds no considera el giro: el zoom se calcula con las medidas reales del proyecto en metros
     const [a, b, c, d] = this.datos.geo.caja as [[number, number], [number, number], [number, number], [number, number]];
     const lat = this.datos.geo.centro[1];
@@ -268,6 +296,7 @@ export class Mapa {
   }
 
   zoom(factor: number): void {
+    this.cortar();
     this.mapa.easeTo({ zoom: this.mapa.getZoom() + Math.log2(factor), duration: 300 });
   }
 
@@ -278,7 +307,7 @@ export class Mapa {
     }
     const l = this.porId.get(id);
     if (!l) return;
-    this.girando = false;
+    this.cortar();
     this.mapa.flyTo({ center: l.c, zoom: ZOOM_LOTE, pitch: this.es3d ? 60 : 0, padding: this.margen(),
                       bearing: this.rumboVista(), duration: 1400, essential: true });
   }
@@ -286,9 +315,10 @@ export class Mapa {
   /** Vuela a un lugar del proyecto (pórtico, óvalo, parques), en 3D para que se vea como en la visita.
    *  El pórtico se mira desde la Av. El Sol hacia el óvalo, como en la foto del plano. */
   async volarA(c: [number, number], portico = false): Promise<void> {
+    const t = this.cortar();
     await this.listo;
-    this.girando = false;
     await this.modo3d(true, false);
+    if (t !== this.turno) return;
     const padding = window.innerWidth < 900 ? { top: 0, left: 0, right: 0, bottom: 0 } : { top: 0, bottom: 0, right: 0, left: 330 };
     this.mapa.flyTo({ center: c, zoom: portico ? 19.2 : 18.4, pitch: portico ? 72 : 62, padding, duration: 2200, essential: true,
                       bearing: this.datos.geo.rumbo + (portico ? 0 : 20) });
@@ -334,62 +364,88 @@ export class Mapa {
     }
   }
 
-  /** Recorrido de cámara: del Megapuerto al proyecto, el pórtico, el óvalo y una vuelta (como un dron) */
+  /** Un tramo de vuelo; termina cuando la cámara llega (o a más tardar un poco después, por si otro movimiento lo cortó) */
+  private tramo(opts: maplibregl.FlyToOptions): Promise<void> {
+    return new Promise<void>((ok) => {
+      // el aviso de llegada se escucha DESPUÉS de empezar el vuelo: flyTo detiene el movimiento anterior y ese "moveend"
+      // no es el nuestro (si se escuchara antes, el tramo terminaría al instante y se saltaría)
+      this.mapa.flyTo({ ...opts, essential: true });
+      const listo = () => { clearTimeout(reloj); ok(); };
+      const reloj = setTimeout(() => { this.mapa.off("moveend", listo); ok(); }, (opts.duration ?? 2000) + 1500);
+      this.mapa.once("moveend", listo);
+    });
+  }
+
+  /** Gira la cámara despacio mientras siga siendo el turno t */
+  private girar(t: number, velocidad: number): void {
+    let rumbo = this.mapa.getBearing();
+    const paso = () => {
+      if (t !== this.turno) return;
+      rumbo += velocidad;
+      this.mapa.jumpTo({ bearing: rumbo });
+      requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+  }
+
+  /** La cámara está lejos del proyecto (por ejemplo, el recorrido se detuvo sobre el puerto) */
+  get lejos(): boolean {
+    const c = this.mapa.getCenter();
+    return this.mapa.getZoom() < 14 || km([c.lng, c.lat], this.datos.geo.centro as [number, number]) > 1.5;
+  }
+
+  get enRecorrido(): boolean {
+    return this.recorriendo;
+  }
+
+  /** Recorrido de cámara: del Megapuerto al proyecto, el pórtico, el óvalo y una vuelta (como un dron).
+   *  Siempre en 3D: si estaba en 2D, lo activa. */
   async recorrido(): Promise<void> {
+    const t = this.cortar();
+    this.recorriendo = true;
+    this.alCambiarRecorrido(true);
     await this.listo;
-    await this.modo3d(true);
-    this.girando = true;
+    await this.modo3d(true, false);
+    const sigue = () => t === this.turno;
+    if (!sigue()) return;
     const centro = this.datos.geo.centro;
     const puerto = config.lugares[0];
     const portico = this.datos.lugares.find((l) => l.nombre.startsWith("Pórtico"));
-    const sin = { top: 0, bottom: 0, left: 0, right: 0 };
-    const paso = (opts: maplibregl.FlyToOptions) =>
-      new Promise<void>((ok) => { this.mapa.once("moveend", () => ok()); this.mapa.flyTo({ padding: sin, ...opts, essential: true }); });
-    if (puerto) await paso({ center: [puerto.lon, puerto.lat], zoom: 12.6, pitch: 55, bearing: 20, duration: 2200 });
-    if (!this.girando) return;
-    await paso({ center: centro, zoom: 15.8, pitch: 62, bearing: this.datos.geo.rumbo - 30, duration: 4200, curve: 1.6 });
-    if (!this.girando) return;
-    if (portico) {
+    const padding = { top: 0, bottom: 0, left: 0, right: 0 };
+    const rumbo = this.datos.geo.rumbo;
+    const tramos: maplibregl.FlyToOptions[] = [
+      ...(puerto ? [{ center: [puerto.lon, puerto.lat] as [number, number], zoom: 12.6, pitch: 55, bearing: 20, duration: 2600 }] : []),
+      { center: centro, zoom: 15.8, pitch: 62, bearing: rumbo - 30, duration: 4200, curve: 1.6 },
       // el pórtico visto desde la Av. El Sol, mirando hacia el óvalo (como en la foto del plano)
-      await paso({ center: portico.c, zoom: 18.6, pitch: 70, bearing: this.datos.geo.rumbo, duration: 3200 });
-      if (!this.girando) return;
-      await paso({ center: centro, zoom: 18.2, pitch: 66, bearing: this.datos.geo.rumbo + 10, duration: 4200, curve: 1.1 });
-      if (!this.girando) return;
+      ...(portico ? [{ center: portico.c, zoom: 18.6, pitch: 70, bearing: rumbo, duration: 3200 },
+                     { center: centro, zoom: 18.2, pitch: 66, bearing: rumbo + 10, duration: 4200, curve: 1.1 }] : []),
+      { center: centro, zoom: 16.9, pitch: 62, bearing: rumbo + 25, duration: 2500 },
+    ];
+    for (const opts of tramos) {
+      await this.tramo({ padding, ...opts });
+      if (!sigue()) return;
     }
-    let rumbo = this.mapa.getBearing();
-    const girar = () => {
-      if (!this.girando) return;
-      rumbo += 0.1;
-      this.mapa.jumpTo({ bearing: rumbo });
-      requestAnimationFrame(girar);
-    };
-    this.mapa.easeTo({ zoom: 16.9, pitch: 62, duration: 2500 });
-    requestAnimationFrame(girar);
+    // al final, una vuelta lenta alrededor del proyecto hasta que la persona toque el mapa
+    this.girar(t, 0.1);
   }
 
   /** Portada: el proyecto en 3D girando despacio, como un dron (se detiene al explorar o tocar el mapa) */
   async orbitar(): Promise<void> {
+    const t = this.cortar();
     await this.listo;
     await this.modo3d(true, false);
-    this.girando = true;
+    if (t !== this.turno) return;
     // el proyecto gira a la derecha del título (computadora) o encima de él (celular)
     const caja = this.mapa.getContainer();
     const celular = window.innerWidth < 900;
     const padding = celular ? { top: 0, left: 0, right: 0, bottom: Math.round(caja.clientHeight * 0.45) }
                             : { top: 0, bottom: 0, right: 0, left: Math.round(caja.clientWidth * 0.42) };
     this.mapa.jumpTo({ center: this.datos.geo.centro, zoom: celular ? 15.4 : 16.1, pitch: 62, bearing: this.datos.geo.rumbo - 25, padding });
-    let rumbo = this.mapa.getBearing();
-    const girar = () => {
-      if (!this.girando) return;
-      rumbo += 0.05;
-      this.mapa.jumpTo({ bearing: rumbo });
-      requestAnimationFrame(girar);
-    };
-    requestAnimationFrame(girar);
+    this.girar(t, 0.05);
   }
 
   detenerRecorrido(): void {
-    this.girando = false;
+    this.cortar();
   }
 
   /** Muestra u oculta la foto satelital (sin ella queda la maqueta limpia) */

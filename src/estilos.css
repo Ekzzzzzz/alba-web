@@ -137,6 +137,8 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
   color: #fff; background: rgba(12, 36, 35, 0.75); padding: 0.4rem 0.65rem; border-radius: 10px; backdrop-filter: blur(8px);
 }
 .barra-movil { display: none; }
+/* la escala del mapa va encima del aviso de disponibilidad (si no, el aviso la tapa) */
+#lienzo .maplibregl-ctrl-bottom-left { bottom: 72px; }
 
 /* tarjeta del lote (como la de Las Lagunas) */
 .panel {
@@ -246,7 +248,9 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
   .filtros-abiertos .filtros-panel { transform: none; }
   .cerrar-filtros { display: block; position: absolute; right: -0.4rem; top: -0.4rem; width: 40px; height: 40px; border: 0; background: none; color: #fff; font-size: 1.7rem; }
   .zoom, .aviso { display: none; }
-  .controles { bottom: 14px; }
+  /* en el celular, los créditos del mapa (obligatorios) quedan debajo de la barra de botones, sin taparse */
+  .controles { bottom: calc(48px + env(safe-area-inset-bottom)); }
+  #lienzo .maplibregl-ctrl-bottom-left { display: none; }
   .controles button { padding: 0 0.75rem; font-size: 0.92rem; }
   .panel {
     position: fixed; left: 0; right: 0; top: auto; bottom: 0; width: auto; z-index: 45; max-height: 58dvh;
