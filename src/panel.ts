@@ -61,7 +61,7 @@ export function htmlPanel(l: Lote, datos: Datos, sitio: Sitio, modo: Modo = { ti
     ${l.ubicacion && l.tipo !== "Calle" ? `<p class="lugar-lote">${icono("lugar")}${l.ubicacion}</p>` : ""}
     <div class="cifras-lote">
       <div><span>Área</span><b>${n(l.m2)} m²</b></div>
-      <div><span>Frente × fondo</span><b>${medidas(l)}</b></div>
+      <div><span>Frente × fondo</span><b${medidas(l).length > 12 ? ' class="largo"' : ""}>${medidas(l)}</b></div>
       ${libre && l.precio ? `<div><span>Precio por m²</span><b>${soles(l.precio / l.m2)}</b></div>` : `<div><span>Tipo</span><b>${l.tipo ?? "Lote"}</b></div>`}
     </div>`;
   if (!libre) {

@@ -170,7 +170,8 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
 .cifras-lote { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.4rem; }
 .cifras-lote div { background: var(--fondo); border-radius: 12px; padding: 0.45rem 0.6rem; display: grid; }
 .cifras-lote span { font-size: 0.7rem; color: var(--suave); }
-.cifras-lote b { font-size: 0.92rem; }
+.cifras-lote b { font-size: 0.92rem; white-space: nowrap; }
+.cifras-lote b.largo { font-size: 0.8rem; letter-spacing: -0.01em; }   /* medidas con decimales: 10.67 × 11.25 m */
 .precio-grande { font-size: 2rem; font-weight: 800; margin: 0.7rem 0 0.5rem; color: var(--noche); letter-spacing: -0.02em; }
 .precio-grande small { font-size: 0.95rem; color: var(--suave); font-weight: 600; }
 .pestanas { display: grid; grid-template-columns: 1fr 1fr; background: var(--fondo); border-radius: 12px; padding: 0.25rem; gap: 0.25rem; }
