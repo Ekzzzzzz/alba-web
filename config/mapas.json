@@ -12,6 +12,29 @@
     "maxzoom": 15,
     "atribucion": "Relieve: Terrain Tiles (Mapzen, AWS Open Data)"
   },
+  "entorno": {
+    "imagen": "/entorno/sentinel2.webp",
+    "caja": [
+      -77.38,
+      -11.46,
+      -77.24,
+      -11.355
+    ],
+    "zoom_lleno": 15,
+    "zoom_fuera": 16,
+    "atribucion": "Contains modified Copernicus Sentinel data 2026",
+    "nota": "Foto Sentinel-2 (10 m) del entorno, recortada a la caja [oeste, sur, este, norte]. Se ve entera hasta zoom_lleno y se desvanece hasta zoom_fuera, donde queda la de Esri. Licencia: datos Copernicus libres también para uso comercial, con esta atribución (aviso legal de la ESA, leído el 8-dic). La genera scripts/sentinel.py.",
+    "fecha_desde": "2026-11-08",
+    "fecha_hasta": "2026-12-03",
+    "escenas": [
+      "S2C_MSIL2A_20261123T152651_R025_T18LTN_20261123T182810",
+      "S2B_MSIL2A_20261108T152649_R025_T18LTN_20261108T220107",
+      "S2C_MSIL2A_20261113T152651_R025_T18LTN_20261113T194514",
+      "S2C_MSIL2A_20261203T152651_R025_T18LTN_20261203T181923",
+      "S2B_MSIL2A_20261118T152659_R025_T18LTN_20261118T203042"
+    ],
+    "fecha_base": "2026-11-23"
+  },
   "lugares": [
     {
       "nombre": "Puerto de Chancay",

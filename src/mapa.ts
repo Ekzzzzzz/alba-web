@@ -11,10 +11,19 @@ import type { Datos, Lote } from "./tipos";
 interface ConfigMapas {
   satelite: { url: string; url_con_clave: string; maxzoom: number; atribucion: string; atribucion_con_clave: string };
   relieve: { url: string; maxzoom: number; atribucion: string };
+  entorno: { imagen: string; fecha_base: string; fecha_desde: string; fecha_hasta: string; caja: number[]; zoom_lleno: number; zoom_fuera: number; atribucion: string };
   lugares: { nombre: string; lat: number; lon: number; detalle: string }[];
 }
 const config = mapasJson as ConfigMapas;
 maplibregl.setWorkerUrl(urlWorker);
+
+/** Las 4 esquinas de la foto del entorno (arriba-izq., arriba-der., abajo-der., abajo-izq.), como pide la fuente "image" */
+const [oeste, sur, este, norte] = config.entorno.caja;
+const esquinasEntorno: [[number, number], [number, number], [number, number], [number, number]] =
+  [[oeste, norte], [este, norte], [este, sur], [oeste, sur]];
+/** "2026-11-23" → "23 nov 2026": el día de la pasada base (la mayor parte de la foto; el resto rellena nubes) */
+const fechaEntorno = new Date(`${config.entorno.fecha_base}T12:00:00Z`)
+  .toLocaleDateString("es-PE", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).replace(".", "");
 
 /** Paleta de la maqueta: lo disponible resalta en verde; lo demás, en gris claro (decisión de ekz) */
 export const COLOR = {
@@ -81,13 +90,15 @@ export class Mapa {
       bearing: geo.rumbo,
       pitch: 0,
       maxPitch: 76,
-      attributionControl: { compact: true },
+      attributionControl: { compact: true, customAttribution: config.entorno.atribucion },
       style: {
         version: 8,
         glyphs: `${location.origin}/fuentes/{fontstack}/{range}.pbf`,
         sources: {
           satelite: { type: "raster", tiles: [satelite.url], tileSize: 256, maxzoom: config.satelite.maxzoom,
                       attribution: satelite.atribucion },
+          // Foto reciente del entorno (Sentinel-2, 10 m): de lejos muestra las urbanizaciones y vías de hoy
+          entorno: { type: "image", url: config.entorno.imagen, coordinates: esquinasEntorno },
           relieve: { type: "raster-dem", tiles: [config.relieve.url], tileSize: 256, maxzoom: config.relieve.maxzoom,
                      encoding: "terrarium", attribution: config.relieve.atribucion },
           maqueta: { type: "geojson", data: maqueta },
@@ -97,6 +108,9 @@ export class Mapa {
         layers: [
           { id: "fondo", type: "background", paint: { "background-color": COLOR.fondo } },
           { id: "satelite", type: "raster", source: "satelite", paint: { "raster-fade-duration": 150 } },
+          { id: "entorno", type: "raster", source: "entorno", maxzoom: config.entorno.zoom_fuera,
+            paint: { "raster-fade-duration": 0, "raster-opacity": ["interpolate", ["linear"], ["zoom"],
+              config.entorno.zoom_lleno, 1, config.entorno.zoom_fuera, 0] } },
           // --- la maqueta en el suelo ---
           { id: "calles", type: "fill", source: "maqueta", filter: capa("suelo"),
             paint: { "fill-color": COLOR.calle, "fill-opacity": ["interpolate", ["linear"], ["zoom"], 14, 0.55, 16.5, 0.95] } },
@@ -176,6 +190,7 @@ export class Mapa {
     this.listo.then(() => {
       this.cargado = true;
       this.lugares();
+      this.etiquetaEntorno(contenedor);
       if (this.pendiente) this.irA(this.pendiente);   // llegó con #lote=…: no se pisa con el encuadre inicial
       else this.vistaGeneral(false);
       if (this.elegido) this.mapa.setFeatureState({ source: "lotes", id: this.elegido }, { elegido: true });
@@ -449,8 +464,23 @@ export class Mapa {
     this.cortar();
   }
 
+  /** Etiqueta "foto del entorno: <fecha>": se ve mientras se ve la foto Sentinel-2 (de lejos) */
+  private etiquetaEntorno(contenedor: HTMLElement): void {
+    const el = document.createElement("div");
+    el.className = "etiqueta-entorno";
+    el.textContent = `Entorno: foto satelital del ${fechaEntorno}`;
+    el.title = `Sentinel-2 (10 m). Base del ${config.entorno.fecha_base}; los huecos con nubes se rellenan con pasadas del ${config.entorno.fecha_desde} al ${config.entorno.fecha_hasta}.`;
+    contenedor.appendChild(el);
+    const ver = () => el.classList.toggle("oculta",
+      this.mapa.getZoom() >= config.entorno.zoom_fuera - 0.3 || this.mapa.getLayoutProperty("entorno", "visibility") === "none");
+    this.mapa.on("zoom", ver);
+    this.mapa.on("styledata", ver);
+    ver();
+  }
+
   /** Muestra u oculta la foto satelital (sin ella queda la maqueta limpia) */
   sateliteVisible(visible: boolean): void {
     this.mapa.setLayoutProperty("satelite", "visibility", visible ? "visible" : "none");
+    this.mapa.setLayoutProperty("entorno", "visibility", visible ? "visible" : "none");
   }
 }
