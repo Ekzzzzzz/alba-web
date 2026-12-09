@@ -13,7 +13,7 @@
     "atribucion": "Relieve: Terrain Tiles (Mapzen, AWS Open Data)"
   },
   "entorno": {
-    "imagen": "/entorno/sentinel2.webp",
+    "imagen": "/entorno/sentinel2.webp?v=983ea57f3222",
     "caja": [
       -77.38,
       -11.46,

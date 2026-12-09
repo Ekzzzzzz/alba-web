@@ -32,6 +32,8 @@ import tempfile
 import time
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
+from hashlib import sha256
+from math import inf
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageFilter
@@ -47,6 +49,8 @@ SCL_MALOS = {0, 1, 3, 8, 9, 10}
 METROS_PIXEL = 10          # la resolución de Sentinel-2 en color natural
 MAX_KB = 400               # criterio de la ficha
 MIN_LIMPIO = 0.2           # una pasada con menos del 20 % limpio no aporta: se salta
+# El contorno STAC es aproximado: un punto bajo el 99 % de la SCL conserva las pasadas que hoy se usan.
+MIN_CONTORNO = 0.98
 
 
 def pedir(url, cuerpo=None, intentos=3):
@@ -78,8 +82,80 @@ def pasadas(caja, dias):
     cuerpo = {"collections": [COLECCION], "bbox": caja, "limit": 100,
               "datetime": f"{desde:%Y-%m-%dT00:00:00Z}/{hasta:%Y-%m-%dT23:59:59Z}",
               "sortby": [{"field": "datetime", "direction": "desc"}],
-              "fields": {"include": ["id", "properties.datetime"], "exclude": ["assets", "links", "geometry"]}}
+              "fields": {"include": ["id", "properties.datetime", "geometry"], "exclude": ["assets", "links"]}}
     return json.loads(pedir(STAC, json.dumps(cuerpo).encode()))["features"]
+
+
+def area_doble(anillo):
+    """Fórmula del cordón, desde el primer vértice para reducir el redondeo."""
+    if len(anillo) < 3:
+        return 0
+    lon, lat = anillo[0][:2]
+    doble = 0
+    anterior = anillo[-1]
+    for actual in anillo:
+        doble += (anterior[0] - lon) * (actual[1] - lat) - (actual[0] - lon) * (anterior[1] - lat)
+        anterior = actual
+    return doble
+
+
+def anillo_valido(anillo):
+    if not isinstance(anillo, (list, tuple)) or len(anillo) < 4 or anillo[0] != anillo[-1]:
+        return False
+    for punto in anillo:
+        if not isinstance(punto, (list, tuple)) or len(punto) < 2:
+            return False
+        if any(type(valor) not in (int, float) or not -inf < valor < inf for valor in punto):
+            return False
+    doble = area_doble(anillo)
+    return -inf < doble < inf and doble != 0
+
+
+def area_recortada(anillo, caja):
+    """Recorta el anillo contra los cuatro bordes (Sutherland–Hodgman)."""
+    oeste, sur, este, norte = caja
+    puntos = [punto[:2] for punto in anillo[:-1]]
+    for eje, borde, sentido in ((0, oeste, 1), (0, este, -1), (1, sur, 1), (1, norte, -1)):
+        if not puntos:
+            return 0.0
+        recortados = []
+        otro_eje = 1 - eje
+        anterior = puntos[-1]
+        dentro_anterior = sentido * (anterior[eje] - borde) >= 0
+        for actual in puntos:
+            dentro_actual = sentido * (actual[eje] - borde) >= 0
+            if dentro_anterior != dentro_actual:
+                parte = (borde - anterior[eje]) / (actual[eje] - anterior[eje])
+                cruce = anterior[otro_eje] + parte * (actual[otro_eje] - anterior[otro_eje])
+                recortados.append((borde, cruce) if eje == 0 else (cruce, borde))
+            if dentro_actual:
+                recortados.append(actual)
+            anterior, dentro_anterior = actual, dentro_actual
+        puntos = recortados
+    return abs(area_doble(puntos)) / 2
+
+
+def parte_cubierta(geometria, caja) -> float | None:
+    """Fracción del área de la caja dentro del contorno GeoJSON."""
+    if not isinstance(geometria, dict):
+        return None
+    tipo = geometria.get("type")
+    poligonos = geometria.get("coordinates")
+    if tipo == "Polygon":
+        poligonos = [poligonos]
+    elif tipo != "MultiPolygon":
+        return None
+    if not isinstance(poligonos, (list, tuple)) or not poligonos:
+        return None
+    for poligono in poligonos:
+        if not isinstance(poligono, (list, tuple)) or not poligono or not all(map(anillo_valido, poligono)):
+            return None
+
+    oeste, sur, este, norte = caja
+    area_caja = (este - oeste) * (norte - sur)
+    cubierta = sum(area_recortada(exterior, caja) - sum(area_recortada(hueco, caja) for hueco in huecos)
+                   for exterior, *huecos in poligonos)
+    return max(0.0, min(1.0, cubierta / area_caja))
 
 
 def scl(caja, item, ancho, alto):
@@ -171,6 +247,17 @@ def nitidez(rgb, malo, ancho, alto):
     return total / cuenta if cuenta else 0.0
 
 
+def url_imagen(datos: bytes) -> str:
+    return "/entorno/sentinel2.webp?v=" + sha256(datos).hexdigest()[:12]
+
+
+def atribucion(fechas) -> str:
+    anos = [fecha[:4] for fecha in fechas]
+    primero, ultimo = min(anos), max(anos)
+    periodo = primero if primero == ultimo else f"{primero}-{ultimo}"
+    return f"Contains modified Copernicus Sentinel data {periodo}"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dias", type=int, default=40)
@@ -190,6 +277,11 @@ def main():
         dia = f["properties"]["datetime"][:10]
         if dia in vistas:   # el mismo día en el otro cuadrante del satélite: ya está
             continue
+        cuadrante = item.split('_')[4]
+        parte = parte_cubierta(f.get("geometry"), caja)
+        if parte is not None and parte < MIN_CONTORNO:
+            print(f"  {dia}  {cuadrante}  contorno {parte:4.0%}  su contorno no cubre la caja: no se descarga")
+            continue
         clase, mascara = scl(caja, item, ancho, alto)
         cubre = sum(1 for m in mascara if m) / n
         limpio = sum(1 for c, m in zip(clase, mascara) if m and c not in SCL_MALOS) / n
@@ -201,7 +293,8 @@ def main():
         else:
             elegidas.append((dia, item, clase, mascara))
             vistas.add(dia)
-        print(f"  {dia}  {item.split('_')[4]}  cubre {cubre:4.0%}  limpio {limpio:4.0%}  {nota}")
+        contorno = f"{parte:4.0%}" if parte is not None else "   ?"
+        print(f"  {dia}  {cuadrante}  contorno {contorno}  cubre {cubre:4.0%}  limpio {limpio:4.0%}  {nota}")
 
     if a.solo_ver:
         return
@@ -265,12 +358,12 @@ def main():
     ent = cfg["entorno"]
     ent.pop("fecha", None)
     ent.pop("escena", None)
-    ent["imagen"] = "/entorno/sentinel2.webp"
+    ent["imagen"] = url_imagen(imagen)
     ent["fecha_base"] = base
     ent["fecha_desde"], ent["fecha_hasta"] = fechas[0], fechas[-1]
     ent["escenas"] = [c["item"] for c in usadas]
     # el texto oficial del aviso legal de la ESA (corto: en el celular los créditos van en 2 líneas)
-    ent["atribucion"] = f"Contains modified Copernicus Sentinel data {fechas[-1][:4]}"
+    ent["atribucion"] = atribucion(fechas)
     configuracion = (json.dumps(cfg, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
 
     SALIDA.parent.mkdir(parents=True, exist_ok=True)

@@ -469,7 +469,6 @@ export class Mapa {
     const el = document.createElement("div");
     el.className = "etiqueta-entorno";
     el.textContent = `Entorno: foto satelital del ${fechaEntorno}`;
-    el.title = `Sentinel-2 (10 m). Base del ${config.entorno.fecha_base}; los huecos con nubes se rellenan con pasadas del ${config.entorno.fecha_desde} al ${config.entorno.fecha_hasta}.`;
     contenedor.appendChild(el);
     const ver = () => el.classList.toggle("oculta",
       this.mapa.getZoom() >= config.entorno.zoom_fuera - 0.3 || this.mapa.getLayoutProperty("entorno", "visibility") === "none");

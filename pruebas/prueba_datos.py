@@ -10,6 +10,7 @@ import json
 import math
 import sys
 import tempfile
+from hashlib import sha256
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent
@@ -113,6 +114,62 @@ if excel.exists():
     prueba("con el Excel real: ningún lote muestra su propio precio de lista (contado ni total de plan)", not expuestos)
 else:
     print("… sin el Excel de precios en este equipo: se saltan las pruebas con precios reales")
+
+# --- 5. Foto del entorno (Sentinel-2) ---
+import sentinel   # noqa: E402
+
+credito = "Contains modified Copernicus Sentinel data "
+prueba("atribución de pasadas del mismo año", sentinel.atribucion(["2026-02-01", "2026-12-01"]) == credito + "2026")
+fechas = ["2026-12-20", "2026-12-28", "2027-01-02"]
+prueba("atribución de pasadas de dos años", sentinel.atribucion(fechas) == credito + "2026-2027")
+prueba("la atribución admite fechas desordenadas",
+       sentinel.atribucion([fechas[1], fechas[2], fechas[0]]) == credito + "2026-2027")
+
+imagen = b"foto inventada"
+prueba("la URL de la foto incluye los primeros 12 caracteres del SHA-256",
+       sentinel.url_imagen(imagen) == "/entorno/sentinel2.webp?v=" + sha256(imagen).hexdigest()[:12])
+config = json.loads((RAIZ / "config/mapas.json").read_text(encoding="utf-8"))
+imagen_publicada = (RAIZ / "public/entorno/sentinel2.webp").read_bytes()
+prueba("la URL publicada corresponde al archivo WebP", config["entorno"]["imagen"] == sentinel.url_imagen(imagen_publicada))
+
+caja = [0, 0, 2, 2]
+
+
+def prueba_cobertura(nombre, geometria, esperada):
+    parte = sentinel.parte_cubierta(geometria, caja)
+    prueba(nombre, parte is not None and abs(parte - esperada) < 1e-9)
+    return parte
+
+
+completo = [[-1, -1], [3, -1], [3, 3], [-1, 3], [-1, -1]]
+fuera = [[4, 4], [5, 4], [5, 5], [4, 5], [4, 4]]
+oeste = [[-1, -1], [1, -1], [1, 3], [-1, 3], [-1, -1]]
+exterior = [[-2, -2], [4, -2], [4, 4], [-2, 4], [-2, -2]]
+parte_completa = prueba_cobertura("un polígono que contiene la caja cubre el 100 %",
+                                  {"type": "Polygon", "coordinates": [completo]}, 1.0)
+prueba_cobertura("un polígono separado de la caja cubre el 0 %", {"type": "Polygon", "coordinates": [fuera]}, 0.0)
+prueba_cobertura("el polígono al oeste cubre la mitad de la caja", {"type": "Polygon", "coordinates": [oeste]}, 0.5)
+prueba_cobertura("un multipolígono cubre el 100 % si una de sus partes contiene la caja",
+                 {"type": "MultiPolygon", "coordinates": [[fuera], [completo]]}, 1.0)
+prueba_cobertura("un hueco interior que contiene la caja deja el 0 % cubierto",
+                 {"type": "Polygon", "coordinates": [exterior, completo[::-1]]}, 0.0)
+prueba("sin geometría se desconoce la cobertura", sentinel.parte_cubierta(None, caja) is None)
+prueba("con un punto se desconoce la cobertura",
+       sentinel.parte_cubierta({"type": "Point", "coordinates": [1, 1]}, caja) is None)
+prueba("un anillo sin cerrar invalida el multipolígono entero",
+       sentinel.parte_cubierta({"type": "MultiPolygon", "coordinates": [[completo], [fuera[:-1]]]}, caja) is None)
+
+triangulo = [[-1, -1], [3, -1], [-1, 3], [-1, -1]]
+prueba_cobertura("un triángulo cubre la mitad de la caja en diagonal",
+                 {"type": "Polygon", "coordinates": [triangulo]}, 0.5)
+forma_u = [[-1, -2], [3, -2], [3, 3], [1.23, 3], [1.23, -1], [0.5, -1], [0.5, 3], [-1, 3], [-1, -2]]
+prueba_cobertura("la muesca del polígono en U deja fuera una franja de 0,73° de ancho",
+                 {"type": "Polygon", "coordinates": [forma_u]}, 0.635)
+franja_fuera = [[-1, -1], [1.92, -1], [1.92, 3], [-1, 3], [-1, -1]]
+parte_parcial = prueba_cobertura("la franja este deja el 96 % cubierto",
+                                 {"type": "Polygon", "coordinates": [franja_fuera]}, 0.96)
+prueba("el umbral descarta la cobertura del 96 % y admite la completa",
+       parte_parcial is not None and parte_completa is not None and parte_parcial < sentinel.MIN_CONTORNO <= parte_completa)
 
 if "--completo" in sys.argv:
     pdf, _ = g.plano_vigente()
