@@ -10,8 +10,8 @@ Por qué así (ver la nota "Referentes - mapa de lotes", 8-dic):
 - Una imagen estática (fuente "image" de MapLibre) no necesita servidor: la web sigue estática en Render.
 - En esta costa casi nunca hay un día despejado sobre 15 km: en un mes, 2 de 10 pasadas salieron limpias sobre
   el proyecto. Por eso se COMBINAN varias pasadas: en cada píxel se toman solo los valores que la capa de
-  clasificación (SCL) da por limpios. La pasada MÁS NÍTIDA es la base (la neblina fina que la SCL no ve sobre el
-  desierto baja la nitidez: pasó con la del 18-nov) y las demás solo rellenan sus huecos.
+  clasificación (SCL) da por limpios. Se prioriza la pasada MÁS NÍTIDA (la neblina fina que la SCL no ve sobre el
+  desierto baja la nitidez: pasó con la del 18-nov). La fecha base es la de la pasada con más aporte.
 - Fuente: Microsoft Planetary Computer (STAC y API de datos), sin cuenta ni GDAL. Solo GET/POST de lectura.
 
 Uso:
@@ -25,8 +25,10 @@ import argparse
 import ast
 import io
 import json
+import os
 import struct
 import sys
+import tempfile
 import time
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
@@ -84,18 +86,76 @@ def scl(caja, item, ancho, alto):
     """La clasificación de cada píxel (bytes) y su máscara de 'hay dato' (bytes), al tamaño pedido."""
     b = ",".join(str(v) for v in caja)
     d = pedir(f"{DATOS}/{b}/{ancho}x{alto}.npy?collection={COLECCION}&item={item}&assets=SCL&resampling=nearest")
-    hl = struct.unpack("<H", d[8:10])[0]
-    forma = ast.literal_eval(d[10:10 + hl].decode())["shape"]
-    assert forma == (2, alto, ancho), forma
-    px = d[10 + hl:]
-    return px[:ancho * alto], px[ancho * alto:]
+    return leer_npy(d, ancho, alto)
+
+
+def leer_npy(d, ancho, alto):
+    if not d.startswith(b"\x93NUMPY"):
+        raise ValueError("Respuesta SCL con firma NPY incorrecta.")
+    if len(d) < 8:
+        raise ValueError("Respuesta SCL sin versión NPY completa.")
+    version, revision = d[6:8]
+    if version == 1:
+        inicio, formato = 10, "<H"
+    elif version in (2, 3):
+        inicio, formato = 12, "<I"
+    else:
+        raise ValueError(f"Versión NPY no admitida en la respuesta SCL: {version}.{revision}.")
+    if len(d) < inicio:
+        raise ValueError("Respuesta SCL sin longitud completa del encabezado NPY.")
+    fin = inicio + struct.unpack(formato, d[8:inicio])[0]
+    if fin > len(d):
+        raise ValueError("Encabezado NPY truncado en la respuesta SCL.")
+    try:
+        codificacion = "utf-8" if version == 3 else "latin-1"
+        encabezado = ast.literal_eval(d[inicio:fin].decode(codificacion).strip())
+    except (SyntaxError, ValueError, TypeError, RecursionError) as e:
+        raise ValueError("Encabezado NPY inválido en la respuesta SCL.") from e
+    if not isinstance(encabezado, dict):
+        raise ValueError("El encabezado NPY de la respuesta SCL debe ser un diccionario.")
+    if encabezado.get("descr") not in ("|u1", "<u1"):
+        raise ValueError("Tipo de datos NPY incorrecto en la respuesta SCL: se esperaba '|u1' o '<u1'.")
+    if encabezado.get("fortran_order") is not False:
+        raise ValueError("Orden de datos NPY incorrecto en la respuesta SCL: se esperaba fortran_order=False.")
+    forma = encabezado.get("shape")
+    if forma != (2, alto, ancho) or any(type(v) is not int for v in forma):
+        raise ValueError(f"Forma NPY incorrecta en la respuesta SCL: se esperaba {(2, alto, ancho)}.")
+    n = ancho * alto
+    if len(d) - fin != 2 * n:
+        raise ValueError(f"Cantidad de datos NPY incorrecta en la respuesta SCL: se esperaban {2 * n} bytes.")
+    return d[fin:fin + n], d[fin + n:]
 
 
 def color(caja, item, ancho, alto):
     b = ",".join(str(v) for v in caja)
     d = pedir(f"{DATOS}/{b}/{ancho}x{alto}.png?collection={COLECCION}&item={item}"
               "&assets=visual&asset_bidx=visual%7C1,2,3&nodata=0")
-    return Image.open(io.BytesIO(d)).convert("RGB").tobytes()
+    with Image.open(io.BytesIO(d)) as img:
+        if img.size != (ancho, alto):
+            raise ValueError(f"Imagen de color de {img.width}×{img.height} px: se esperaba {ancho}×{alto} px.")
+        return img.convert("RGB").tobytes()
+
+
+def escribir_atomico(ruta, datos: bytes):
+    ruta = Path(ruta)
+    temporal = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=ruta.parent, delete=False) as archivo:
+            temporal = Path(archivo.name)
+            archivo.write(datos)
+            archivo.flush()
+            try:
+                modo = ruta.stat().st_mode & 0o777
+            except FileNotFoundError:
+                pass
+            else:
+                os.fchmod(archivo.fileno(), modo)
+            os.fsync(archivo.fileno())
+        os.replace(temporal, ruta)
+    except BaseException:
+        if temporal is not None:
+            temporal.unlink(missing_ok=True)
+        raise
 
 
 def nitidez(rgb, malo, ancho, alto):
@@ -157,8 +217,7 @@ def main():
         malo = Image.frombytes("L", (ancho, alto), bytes(0 if (m and c not in SCL_MALOS) else 255 for c, m in zip(clase, mascara)))
         malo = malo.filter(ImageFilter.MaxFilter(5)).tobytes()
         capas.append({"dia": dia, "item": item, "rgb": rgb, "malo": malo, "nitidez": nitidez(rgb, malo, ancho, alto)})
-    # 2) La más nítida es la BASE; las demás solo rellenan sus huecos, en orden de nitidez. Así casi toda la foto
-    #    es de un solo día (sin "parchado"). La mediana se probó y mezclaba neblina de varias fechas (8-dic).
+    # 2) La más nítida se pinta encima de las demás. La mediana mezclaba neblina de varias fechas (8-dic).
     capas.sort(key=lambda c: c["nitidez"], reverse=True)
     for c in capas:
         print(f"  nitidez {c['nitidez']:5.2f}  {c['dia']}")
@@ -188,19 +247,20 @@ def main():
     img = lienzo
     img.putalpha(ImageChops.multiply(lienzo.getchannel("A"), borde))
 
-    SALIDA.parent.mkdir(parents=True, exist_ok=True)
     for calidad in (82, 76, 70, 64, 58):
-        img.save(SALIDA, "WEBP", quality=calidad, alpha_quality=60, method=6)
-        kb = SALIDA.stat().st_size / 1024
+        with io.BytesIO() as memoria:
+            img.save(memoria, "WEBP", quality=calidad, alpha_quality=60, method=6)
+            imagen = memoria.getvalue()
+        kb = len(imagen) / 1024
         if kb <= MAX_KB:
             break
+    else:
+        sys.exit(f"La imagen WebP supera el límite de {MAX_KB} KB en todas las calidades probadas.")
+
     usadas = [c for c in capas if aporte[c["dia"]]]
     fechas = sorted(c["dia"] for c in usadas)
-    base = capas[0]["dia"]
-    print(f"Listo: {SALIDA.relative_to(RAIZ)} ({kb:.0f} KB, calidad {calidad}). Base {base} "
-          f"({aporte[base] / n:.0%}); huecos transparentes {huecos:.1%}.")
-    for c in usadas:
-        print(f"  {c['dia']}: {aporte[c['dia']] / n:.1%} de la foto")
+    # La fecha base es la de la pasada con más aporte.
+    base = max(aporte, key=aporte.get)
 
     ent = cfg["entorno"]
     ent.pop("fecha", None)
@@ -211,7 +271,15 @@ def main():
     ent["escenas"] = [c["item"] for c in usadas]
     # el texto oficial del aviso legal de la ESA (corto: en el celular los créditos van en 2 líneas)
     ent["atribucion"] = f"Contains modified Copernicus Sentinel data {fechas[-1][:4]}"
-    CONFIG.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    configuracion = (json.dumps(cfg, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+
+    SALIDA.parent.mkdir(parents=True, exist_ok=True)
+    escribir_atomico(SALIDA, imagen)
+    escribir_atomico(CONFIG, configuracion)
+    print(f"Listo: {SALIDA.relative_to(RAIZ)} ({kb:.0f} KB, calidad {calidad}). Base {base} "
+          f"(mayor aporte: {aporte[base] / n:.0%}); huecos transparentes {huecos:.1%}.")
+    for c in usadas:
+        print(f"  {c['dia']}: {aporte[c['dia']] / n:.1%} de la foto")
     print(f"config/mapas.json: entorno del {fechas[0]} al {fechas[-1]} ({len(fechas)} pasadas).")
 
 
