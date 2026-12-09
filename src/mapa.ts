@@ -185,6 +185,7 @@ export class Mapa {
     });
     this.mapa.addControl(new maplibregl.NavigationControl({ visualizePitch: true, showZoom: false }), "bottom-right");
     this.mapa.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+    this.apartarDeCreditos(contenedor);
 
     this.listo = new Promise((ok) => this.mapa.once("load", () => ok()));
     this.listo.then(() => {
@@ -226,6 +227,40 @@ export class Mapa {
     this.mapa.getContainer().addEventListener("pointerdown", (e) => {
       if ((e.target as HTMLElement).closest(".maplibregl-ctrl")) this.cortar();
     });
+  }
+
+  /** Deja sitio para los créditos, el aviso y la brújula según su tamaño real */
+  private apartarDeCreditos(contenedor: HTMLElement): void {
+    const app = contenedor.parentElement;
+    if (!app) return;
+    const esquina = contenedor.querySelector(".maplibregl-ctrl-bottom-right");
+    const creditos = esquina?.querySelector(".maplibregl-ctrl-attrib");
+    const controles = app.querySelector(".controles");
+    const aviso = app.querySelector(".aviso");
+    const aireBarra = 8;
+    const aireZoom = 7; // separación original entre el zoom y la brújula a 1920 × 1080
+
+    const observador = new ResizeObserver(() => {
+      const fondo = app.getBoundingClientRect().bottom;
+      const barra = controles?.getBoundingClientRect();
+      let sobreCreditos = 0;
+      if (barra) {
+        for (const obstaculo of [creditos, aviso]) {
+          const caja = obstaculo?.getBoundingClientRect();
+          if (caja && caja.width > 0 && caja.height > 0 &&
+              caja.left < barra.right + aireBarra && caja.right > barra.left - aireBarra) {
+            sobreCreditos = Math.max(sobreCreditos, fondo - caja.top + aireBarra);
+          }
+        }
+      }
+      const sobreEsquina = esquina ? fondo - esquina.getBoundingClientRect().top + aireZoom : 0;
+      app.style.setProperty("--sobre-creditos", `${Math.ceil(sobreCreditos)}px`);
+      app.style.setProperty("--sobre-esquina", `${Math.ceil(sobreEsquina)}px`);
+    });
+    for (const elemento of [contenedor, esquina, creditos, controles, aviso]) {
+      if (elemento) observador.observe(elemento, { box: "border-box" });
+    }
+    this.mapa.on("remove", () => observador.disconnect());
   }
 
   private geojson(): GeoJSON.FeatureCollection {

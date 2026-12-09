@@ -120,7 +120,7 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
 
 /* controles del mapa */
 .controles {
-  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 6; display: flex; gap: 0.3rem;
+  position: absolute; left: 50%; bottom: max(18px, var(--sobre-creditos, 0px)); transform: translateX(-50%); z-index: 6; display: flex; gap: 0.3rem;
   padding: 0.3rem; border-radius: 16px; background: rgba(12, 36, 35, 0.88); backdrop-filter: blur(12px); box-shadow: var(--sombra);
 }
 .controles button {
@@ -128,7 +128,7 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
   font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap;
 }
 .controles button[aria-pressed="true"] { background: var(--verde); color: #04200f; }
-.zoom { position: absolute; right: 16px; bottom: 90px; z-index: 6; display: grid; gap: 0.35rem; }
+.zoom { position: absolute; right: 16px; bottom: max(90px, var(--sobre-esquina, 0px)); z-index: 6; display: grid; gap: 0.35rem; }
 .zoom button {
   width: 44px; height: 44px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, 0.96);
   font-size: 1.25rem; cursor: pointer; box-shadow: var(--sombra);
@@ -228,17 +228,9 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
   .seccion-avance { grid-template-columns: 1.2fr 1fr; }
 }
 
-@media (min-width: 900px) and (max-width: 1740px) {
-  /* los créditos largos necesitan su propia fila cuando se acercan a los botones */
-  .controles { bottom: 42px; }
-}
-
-@media (min-width: 900px) and (max-width: 1040px) {
-  /* los créditos pueden ocupar dos líneas a la derecha del aviso de 300 px */
+@media (min-width: 900px) {
+  /* los créditos parten línea si hace falta para quedar a la derecha del aviso */
   .explorando #lienzo .maplibregl-ctrl-bottom-right { left: 324px; }
-  /* sube la barra sobre el aviso y los créditos, y el zoom sobre la brújula */
-  .controles { bottom: 68px; }
-  .zoom { bottom: 110px; }
 }
 
 /* --- celular --- */
@@ -271,9 +263,9 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
   .filtros-abiertos .filtros-panel { transform: none; }
   .cerrar-filtros { display: block; position: absolute; right: -0.4rem; top: -0.4rem; width: 40px; height: 40px; border: 0; background: none; color: #fff; font-size: 1.7rem; }
   .zoom, .aviso { display: none; }
-  /* los créditos y los botones respetan el mismo margen seguro inferior */
+  /* los créditos respetan el área segura y la barra sube si hace falta */
   .explorando #lienzo .maplibregl-ctrl-bottom-right { bottom: env(safe-area-inset-bottom); }
-  .controles { bottom: calc(48px + env(safe-area-inset-bottom)); }
+  .controles { bottom: max(calc(48px + env(safe-area-inset-bottom)), var(--sobre-creditos, 0px)); }
   #lienzo .maplibregl-ctrl-bottom-left { display: none; }
   .etiqueta-entorno { left: 50%; transform: translateX(-50%); bottom: auto; top: 84px; white-space: nowrap; } /* debajo de la barra de filtros */
   .controles button { padding: 0 0.75rem; font-size: 0.92rem; }
@@ -282,16 +274,6 @@ h1, h2, h3 { line-height: 1.1; margin: 0 0 0.5rem; letter-spacing: -0.01em; }
     border-radius: 22px 22px 0 0; padding-bottom: calc(1rem + env(safe-area-inset-bottom));
   }
   .precio-grande { font-size: 1.75rem; }
-}
-
-@media (max-width: 719px) {
-  /* deja espacio para dos líneas de créditos */
-  .controles { bottom: calc(62px + env(safe-area-inset-bottom)); }
-}
-
-@media (max-width: 389px) {
-  /* en los celulares más angostos, los créditos largos necesitan tres líneas */
-  .controles { bottom: calc(82px + env(safe-area-inset-bottom)); }
 }
 
 .sin-js { padding: 2rem 1.2rem; text-align: center; font-weight: 600; }
